@@ -57,9 +57,9 @@ class PermissionSeeder extends Seeder
             // Configuración
             ['name' => 'settings.view', 'display_name' => 'Ver Configuración', 'category' => 'Configuración', 'scope' => 'admin', 'description' => 'Ver configuraciones del sistema'],
 
-            // Roles y Permisos (Admin Super solo, pero definimos por si acaso)
-            ['name' => 'roles.view', 'display_name' => 'Ver Roles', 'category' => 'Roles', 'scope' => 'super_admin', 'description' => 'Ver lista de roles'],
-            ['name' => 'roles.manage', 'display_name' => 'Gestionar Roles', 'category' => 'Roles', 'scope' => 'super_admin', 'description' => 'Crear, editar y eliminar roles'],
+            // Roles y Permisos
+            ['name' => 'roles.view', 'display_name' => 'Ver Roles', 'category' => 'Roles', 'scope' => 'admin', 'description' => 'Ver lista de roles'],
+            ['name' => 'roles.manage', 'display_name' => 'Gestionar Roles', 'category' => 'Roles', 'scope' => 'admin', 'description' => 'Crear, editar y eliminar roles'],
         ];
 
         foreach ($permissions as $perm) {
@@ -76,13 +76,13 @@ class PermissionSeeder extends Seeder
             );
         }
 
-        // Crear Roles Base
-        $superAdminRole = Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'sanctum']);
+        // Crear Roles Base (solo admin y user)
+        $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'sanctum']);
         $userRole = Role::firstOrCreate(['name' => 'user', 'guard_name' => 'sanctum']);
 
-        // Asignar TODOS los permisos a Super Admin
+        // Asignar TODOS los permisos al Administrador
         $allPermissions = Permission::all();
-        $superAdminRole->syncPermissions($allPermissions);
+        $adminRole->syncPermissions($allPermissions);
 
         // Asignar permisos mínimos a User (solo ver productos y categorías)
         $userPermissionNames = [
@@ -92,22 +92,22 @@ class PermissionSeeder extends Seeder
         $userPerms = Permission::whereIn('name', $userPermissionNames)->get();
         $userRole->syncPermissions($userPerms);
 
-        // Crear Usuario Super Admin por defecto si no existe
+        // Crear Usuario Administrador por defecto si no existe
         $adminEmail = 'admin@fitness.com';
         $adminUser = User::firstOrCreate(
             ['email' => $adminEmail],
             [
-                'name' => 'Super Admin',
+                'name' => 'Administrador',
                 'password' => Hash::make('password123'),
                 'role' => 'admin',
             ]
         );
 
-        // Asignar el rol super_admin a todos los usuarios con rol 'admin'
-        $admins = User::where('role', 'admin')->get();
+        // Asignar el rol admin a todos los usuarios con rol 'admin'
+        $admins = User::whereIn('role', ['admin', 'super_admin'])->get();
         foreach ($admins as $admin) {
-            if (!$admin->hasRole('super_admin')) {
-                $admin->assignRole($superAdminRole);
+            if (!$admin->hasRole('admin')) {
+                $admin->assignRole($adminRole);
             }
         }
 

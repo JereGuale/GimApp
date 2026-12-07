@@ -26,10 +26,10 @@ class AssignRolesToExistingUsers extends Seeder
             // Assign role based on old 'role' column
             $oldRole = $user->role;
 
-            if ($oldRole === 'super_admin' && isset($roles['super_admin'])) {
-                $user->roles()->attach($roles['super_admin']->id);
-                echo "✓ Asignado Super Admin a: {$user->email}\n";
-            else {
+            if (in_array($oldRole, ['admin', 'super_admin'], true) && isset($roles['admin'])) {
+                $user->roles()->attach($roles['admin']->id);
+                echo "✓ Asignado Admin a: {$user->email}\n";
+            } else {
                 // Default to user role
                 if (isset($roles['user'])) {
                     $user->roles()->attach($roles['user']->id);

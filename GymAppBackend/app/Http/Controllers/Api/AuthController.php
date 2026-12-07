@@ -87,10 +87,10 @@ class AuthController extends Controller
 
         try {
             Mail::raw(
-                "Tu código para crear tu cuenta en APP FITNESS es: {$code}\n\nEste código vence en 15 minutos. Si no solicitaste esta cuenta, ignora este correo.",
+                "Tu código para crear tu cuenta en GIGAFIT GYM es: {$code}\n\nEste código vence en 15 minutos. Si no solicitaste esta cuenta, ignora este correo.",
                 function ($message) use ($validated) {
                     $message->to($validated['email'])
-                        ->subject('Verifica tu correo - APP FITNESS');
+                        ->subject('Verifica tu correo - GIGAFIT GYM');
                 }
             );
         } catch (\Throwable $e) {

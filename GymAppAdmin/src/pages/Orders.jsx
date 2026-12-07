@@ -5,7 +5,6 @@ import {
   CheckCircle2, 
   Loader2, 
   Building, 
-  CreditCard, 
   Eye, 
   Check, 
   X, 
@@ -550,8 +549,8 @@ export default function Orders() {
                             </>
                           ) : (
                             <>
-                              <CreditCard size={12} />
-                              <span>Tarjeta</span>
+                              <DollarSign size={12} />
+                              <span>{o.payment_method === 'manual' ? 'Manual' : (o.payment_method || 'Transferencia')}</span>
                             </>
                           )}
                         </span>
@@ -651,7 +650,7 @@ export default function Orders() {
                     <div className="order-mobile-card-row">
                       <span className="order-mobile-card-label">Método</span>
                       <span className="order-mobile-card-val" style={{ fontSize: '12px' }}>
-                        {o.payment_method === 'transfer' ? 'Transferencia' : 'Tarjeta'}
+                        {o.payment_method === 'transfer' ? 'Transferencia' : o.payment_method === 'manual' ? 'Manual' : (o.payment_method || 'Transferencia')}
                       </span>
                     </div>
 
@@ -784,7 +783,7 @@ export default function Orders() {
                           ? receiptModal.items.map(item => `• ${item.name} x${item.quantity}${item.selected_option ? ` [${item.selected_option}]` : ''} ($${Number(item.price * item.quantity).toFixed(2)})`).join('\n')
                           : '• Productos varios';
 
-                        const message = `¡Hola ${clientName}! 👋 Gracias por tu compra en Gigafit Gim.
+                        const message = `¡Hola ${clientName}! 👋 Gracias por tu compra en GIGAFIT GYM.
 
 Hemos recibido tu comprobante de pago. Detalles del pedido:
 
@@ -792,7 +791,7 @@ Hemos recibido tu comprobante de pago. Detalles del pedido:
 ${itemsSummary}
 
 💰 *Total:* $${Number(receiptModal.total).toFixed(2)}
-📍 *Retiro:* En el local de Gigafit Gim
+📍 *Retiro:* En el local de GIGAFIT GYM
 
 Estamos validando tu pago y nos comunicaremos contigo de inmediato. ¡Gracias por tu preferencia! 💪🔥`;
 
@@ -839,7 +838,7 @@ Estamos validando tu pago y nos comunicaremos contigo de inmediato. ¡Gracias po
                   <div className="order-verification-info-row">
                     <span className="order-verification-info-label">Método de Pago</span>
                     <span className="order-verification-info-value" style={{ textTransform: 'capitalize' }}>
-                      {receiptModal.payment_method === 'transfer' ? 'Transferencia Bancaria' : 'Tarjeta'}
+                      {receiptModal.payment_method === 'transfer' ? 'Transferencia Bancaria' : receiptModal.payment_method === 'manual' ? 'Pago Manual' : (receiptModal.payment_method || 'Transferencia Bancaria')}
                     </span>
                   </div>
                   <div className="order-verification-info-row">

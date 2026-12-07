@@ -12,13 +12,7 @@ class AdminMiddleware
     {
         $user = $request->user();
 
-        if (!$user) {
-            return response()->json(['message' => 'Forbidden'], 403);
-        }
-
-        // In development, allow all authenticated users to access admin routes
-        // In production, require admin role
-        if (config('app.env') === 'production' && !$user->isAdmin()) {
+        if (!$user || !$user->isAdmin()) {
             return response()->json(['message' => 'Forbidden'], 403);
         }
 

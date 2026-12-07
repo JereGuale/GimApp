@@ -1,7 +1,7 @@
 import { API_URL } from '../services/api';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { TouchableOpacity, View, Text, Modal, ScrollView } from 'react-native';
+import { TouchableOpacity, View, Text, Modal, ScrollView, Platform } from 'react-native';
 import HomeScreen from '../screens/user/HomeScreen';
 import CategoriesScreen from '../screens/user/CategoriesScreen';
 import SubscriptionScreen from '../screens/user/SubscriptionScreen';
@@ -14,10 +14,12 @@ import { useCart } from '../context/CartContext';
 import { RoleGuard } from '../components/RoleGuard';
 import { useAuth } from '../context/AuthContext';
 import { useResponsive } from '../hooks/useResponsive';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useEffect, useState } from 'react';
 import { useNotifications } from '../context/NotificationContext';
 
 const Tab = createBottomTabNavigator();
+const USER_ALLOWED_ROLES = ['user', 'admin'];
 
 export default function UserTabs() {
   const { theme } = useTheme();
@@ -25,6 +27,7 @@ export default function UserTabs() {
   const { user, avatarPreview } = useAuth();
   const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead } = useNotifications();
   const { width, isSmallScreen } = useResponsive();
+  const { top: safeAreaTop } = useSafeAreaInsets();
   const [avatarFailedUri, setAvatarFailedUri] = useState(null);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
   
@@ -58,11 +61,14 @@ export default function UserTabs() {
   }, [profilePhotoUri]);
 
   return (
-    <RoleGuard requiredRole={['user', 'admin', 'super_admin']}>
+    <RoleGuard requiredRole={USER_ALLOWED_ROLES}>
       <Tab.Navigator
-        screenOptions={({ navigation, route }) => ({
+        screenOptions={({ navigation }) => ({
           headerShown: true,
           headerStyle: {
+            ...(isSmallScreen
+              ? { height: safeAreaTop + (Platform.OS === 'ios' ? 40 : 52) }
+              : {}),
             backgroundColor: theme.colors.surface,
             borderBottomColor: theme.colors.border,
             borderBottomWidth: 1,
@@ -71,18 +77,18 @@ export default function UserTabs() {
           headerTintColor: theme.colors.text,
           headerTitleStyle: {
             fontWeight: '700',
-            fontSize: 18
+            fontSize: 17
           },
           headerRight: () => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 6 }}>
               <TouchableOpacity
-                style={{ padding: 8, position: 'relative' }}
+                style={{ padding: 9, position: 'relative' }}
                 onPress={() => {
                   setNotificationsVisible(true);
                   fetchNotifications();
                 }}
               >
-                <Ionicons name="notifications-outline" size={30} color={theme.colors.text} />
+                <Ionicons name="notifications-outline" size={26} color={theme.colors.text} />
                 {unreadCount > 0 && (
                   <View style={{
                     position: 'absolute', top: 0, right: 0,
@@ -97,10 +103,10 @@ export default function UserTabs() {
                 )}
               </TouchableOpacity>
               <TouchableOpacity
-                style={{ padding: 8, position: 'relative' }}
+                style={{ padding: 9, position: 'relative' }}
                 onPress={() => navigation.navigate('Cart')}
               >
-                <Ionicons name="cart-outline" size={31} color={theme.colors.text} />
+                <Ionicons name="cart-outline" size={26} color={theme.colors.text} />
                 {totalItems > 0 && (
                   <View style={{
                     position: 'absolute', top: -2, right: -2,
@@ -113,38 +119,6 @@ export default function UserTabs() {
                       {totalItems > 99 ? '99+' : totalItems}
                     </Text>
                   </View>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  if (route.name === 'Perfil') {
-                    navigation.setParams({ editProfile: Date.now() });
-                  } else {
-                    navigation.navigate('Perfil');
-                  }
-                }}
-                style={{
-                  width: 48, height: 48,
-                  borderRadius: 24,
-                  overflow: 'hidden',
-                  alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: theme.isDark ? '#374151' : '#F3F4F6',
-                  marginLeft: 8,
-                  borderWidth: 1.5,
-                  borderColor: theme.colors.border,
-                }}
-              >
-                <Ionicons name="person" size={28} color={theme.colors.textSecondary || '#9CA3AF'} />
-                {profilePhotoUri && profilePhotoUri !== avatarFailedUri && (
-                  <ExpoImage
-                    source={{ uri: profilePhotoUri }}
-                    style={{ position: 'absolute', width: '100%', height: '100%' }}
-                    contentFit="cover"
-                    priority="high"
-                    cachePolicy="memory-disk"
-                    transition={0}
-                    onError={() => setAvatarFailedUri(profilePhotoUri)}
-                  />
                 )}
               </TouchableOpacity>
             </View>
@@ -171,7 +145,7 @@ export default function UserTabs() {
             shadowRadius: 10,
             elevation: 4
           },
-          tabBarActiveTintColor: '#FF6A1A',
+          tabBarActiveTintColor: theme.colors.orange,
           tabBarInactiveTintColor: '#9CA3AF',
           tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
           tabBarIconStyle: { marginTop: 6 }
@@ -233,9 +207,34 @@ export default function UserTabs() {
           name="Perfil"
           component={ProfileScreen}
           options={{
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="person-outline" size={size} color={color} />
-            ),
+            tabBarIcon: ({ color, size, focused }) => {
+              if (!profilePhotoUri || profilePhotoUri === avatarFailedUri) {
+                return <Ionicons name="person-outline" size={size} color={color} />;
+              }
+
+              return (
+                <View
+                  style={{
+                    width: size + 4,
+                    height: size + 4,
+                    borderRadius: (size + 4) / 2,
+                    overflow: 'hidden',
+                    borderWidth: focused ? 2 : 1,
+                    borderColor: focused ? color : theme.colors.border,
+                  }}
+                >
+                  <ExpoImage
+                    source={{ uri: profilePhotoUri }}
+                    style={{ width: '100%', height: '100%' }}
+                    contentFit="cover"
+                    priority="high"
+                    cachePolicy="memory-disk"
+                    transition={0}
+                    onError={() => setAvatarFailedUri(profilePhotoUri)}
+                  />
+                </View>
+              );
+            },
             title: 'Perfil',
           }}
         />

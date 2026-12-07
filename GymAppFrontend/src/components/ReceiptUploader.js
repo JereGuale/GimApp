@@ -8,6 +8,9 @@ import {
     Alert,
     ScrollView,
     ActivityIndicator,
+    Modal as RNModal,
+    StatusBar,
+    useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -32,7 +35,7 @@ function DetailRow({ icon, label, value, isDark }) {
                 <Ionicons name={icon} size={15} color={isDark ? '#FB923C' : '#000000'} />
             </View>
             <Text style={[rowStyles.label, { color: isDark ? '#6B7280' : '#6B6B6B' }]}>{label}</Text>
-            <Text style={[rowStyles.value, { color: isDark ? '#F1F5F9' : '#181818' }]}>{value}</Text>
+            <Text selectable style={[rowStyles.value, { color: isDark ? '#F1F5F9' : '#181818' }]}>{value}</Text>
         </View>
     );
 }
@@ -47,6 +50,9 @@ const rowStyles = StyleSheet.create({
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function ReceiptUploader({ visible, onClose, onUpload }) {
     const { theme, isDark } = useTheme();
+    const { width: winWidth, height: winHeight } = useWindowDimensions();
+    const [previewOpen, setPreviewOpen]     = useState(false);
+    const [zoom, setZoom]                   = useState(1);
     const [selectedImage, setSelectedImage] = useState(null);
     const [uploading, setUploading]         = useState(false);
     const [selectedBank, setSelectedBank]   = useState(0);
@@ -89,9 +95,7 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
         }
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [4, 3],
-            quality: 0.8,
+            allowsEditing: false,
         });
         if (!result.canceled) setSelectedImage(result.assets[0]);
     };
@@ -103,7 +107,8 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
         }
         setUploading(true);
         try {
-            await onUpload(selectedImage);
+            const uploaded = await onUpload(selectedImage);
+            if (uploaded === false) return;
             setSelectedImage(null);
             onClose();
         } catch {
@@ -122,6 +127,11 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
     const divider  = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
 
     const currentBank = bankAccounts[selectedBank];
+
+    const openPreview = () => { setZoom(1); setPreviewOpen(true); };
+    const closePreview = () => setPreviewOpen(false);
+    const zoomIn = () => setZoom(z => Math.min(4, +(z + 1).toFixed(1)));
+    const zoomOut = () => setZoom(z => Math.max(1, +(z - 1).toFixed(1)));
 
     // ── Loading / empty states ───────────────────────────────────────────────
     const renderLoading = () => (
@@ -151,6 +161,7 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
     );
 
     return (
+        <>
         <Modal
             isVisible={visible}
             onBackdropPress={onClose}
@@ -167,7 +178,12 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
                 {loadingBanks ? renderLoading()
                 : !currentBank ? renderEmpty()
                 : (
-                    <ScrollView showsVerticalScrollIndicator={false}>
+                    <>
+                    <ScrollView
+                        style={styles.contentScroll}
+                        contentContainerStyle={styles.contentScrollContent}
+                        showsVerticalScrollIndicator={false}
+                    >
 
                         {/* ── Header ── */}
                         <View style={styles.header}>
@@ -192,6 +208,9 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
                         <View style={styles.tabRow}>
                             {bankAccounts.map((bank, i) => {
                                 const isActive = selectedBank === i;
+                                const activeTabTextColor = bank.accent === '#FBBF24' || bank.accent === '#FB923C'
+                                    ? '#181818'
+                                    : '#FFFFFF';
                                 return (
                                     <TouchableOpacity
                                         key={i}
@@ -199,21 +218,21 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
                                             styles.tab,
                                             {
                                                 backgroundColor: isActive
-                                                    ? (isDark ? '#1F2937' : '#000000')
+                                                    ? bank.accent
                                                     : (isDark ? '#141821' : '#F2F2F2'),
-                                                borderColor: isActive ? (isDark ? '#374151' : '#000000') : border,
+                                                borderColor: isActive ? bank.accent : border,
                                             }
                                         ]}
                                         onPress={() => setSelectedBank(i)}
                                         activeOpacity={0.75}
                                     >
                                         {/* Accent dot */}
-                                        <View style={[styles.tabDot, { backgroundColor: bank.accent }]} />
+                                        <View style={[styles.tabDot, { backgroundColor: isActive ? activeTabTextColor : bank.accent }]} />
                                         <Text style={[
                                             styles.tabText,
                                             {
                                                 color: isActive
-                                                    ? (isDark ? '#F1F5F9' : '#FFFFFF')
+                                                    ? activeTabTextColor
                                                     : textSec,
                                                 fontWeight: isActive ? '800' : '600',
                                             }
@@ -232,7 +251,7 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
                             <View style={styles.cardBody}>
                                 <View style={styles.cardBankRow}>
                                     <Ionicons name="business-outline" size={18} color={currentBank.accent} />
-                                    <Text style={[styles.cardBankName, { color: textPri }]}>
+                                    <Text selectable style={[styles.cardBankName, { color: textPri }]}>
                                         {currentBank.bank}
                                     </Text>
                                     <View style={[styles.typePill, {
@@ -281,11 +300,20 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
                             </TouchableOpacity>
                         ) : (
                             <View style={styles.previewWrapper}>
-                                <Image
-                                    source={{ uri: selectedImage.uri }}
-                                    style={styles.previewImage}
-                                    resizeMode="contain"
-                                />
+                                <TouchableOpacity activeOpacity={0.9} onPress={openPreview}>
+                                    <Image
+                                        source={{ uri: selectedImage.uri }}
+                                        style={styles.previewImage}
+                                        resizeMode="contain"
+                                    />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.removeBtn, { right: 52 }]}
+                                    onPress={openPreview}
+                                    accessibilityLabel="Ampliar comprobante"
+                                >
+                                    <Ionicons name="expand" size={22} color="#FFFFFF" style={{ margin: 3 }} />
+                                </TouchableOpacity>
                                 <TouchableOpacity
                                     style={styles.removeBtn}
                                     onPress={() => setSelectedImage(null)}
@@ -299,7 +327,8 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
                             </View>
                         )}
 
-                        {/* ── Upload Button ── */}
+                    </ScrollView>
+                    <View style={[styles.uploadFooter, { borderTopColor: border }]}>
                         <TouchableOpacity
                             style={[
                                 styles.uploadBtn,
@@ -331,11 +360,62 @@ export default function ReceiptUploader({ visible, onClose, onUpload }) {
                                 {uploading ? 'Enviando...' : 'Enviar comprobante'}
                             </Text>
                         </TouchableOpacity>
-
-                    </ScrollView>
+                    </View>
+                    </>
                 )}
             </View>
         </Modal>
+
+        {/* ── Fullscreen receipt viewer ── */}
+        <RNModal
+            visible={previewOpen && !!selectedImage}
+            transparent={false}
+            animationType="fade"
+            onRequestClose={closePreview}
+            statusBarTranslucent
+        >
+            <View style={styles.viewerRoot}>
+                <StatusBar hidden={previewOpen} />
+                <ScrollView
+                    horizontal
+                    nestedScrollEnabled
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ flexGrow: 1 }}
+                    style={{ flex: 1 }}
+                >
+                    <ScrollView
+                        nestedScrollEnabled
+                        showsVerticalScrollIndicator={false}
+                        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+                    >
+                        {selectedImage && (
+                            <TouchableOpacity activeOpacity={1} onPress={() => setZoom(z => (z >= 2 ? 1 : 2))}>
+                                <Image
+                                    source={{ uri: selectedImage.uri }}
+                                    style={{ width: winWidth * zoom, height: winHeight * 0.85 * zoom }}
+                                    resizeMode="contain"
+                                />
+                            </TouchableOpacity>
+                        )}
+                    </ScrollView>
+                </ScrollView>
+
+                <TouchableOpacity style={styles.viewerClose} onPress={closePreview} accessibilityLabel="Cerrar vista ampliada">
+                    <Ionicons name="close" size={26} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                <View style={styles.viewerControls}>
+                    <TouchableOpacity style={[styles.viewerBtn, zoom <= 1 && { opacity: 0.4 }]} onPress={zoomOut} disabled={zoom <= 1}>
+                        <Ionicons name="remove" size={24} color="#FFFFFF" />
+                    </TouchableOpacity>
+                    <Text style={styles.viewerZoomText}>{Math.round(zoom * 100)}%</Text>
+                    <TouchableOpacity style={[styles.viewerBtn, zoom >= 4 && { opacity: 0.4 }]} onPress={zoomIn} disabled={zoom >= 4}>
+                        <Ionicons name="add" size={24} color="#FFFFFF" />
+                    </TouchableOpacity>
+                </View>
+            </View>
+        </RNModal>
+        </>
     );
 }
 
@@ -347,12 +427,15 @@ const styles = StyleSheet.create({
         borderTopRightRadius: 28,
         maxHeight: '92%',
         paddingHorizontal: 18,
-        paddingBottom: 36,
+        paddingBottom: 12,
         paddingTop: 10,
     },
 
     // Handle
-    handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 18 },
+    handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 12 },
+    contentScroll: { flexShrink: 1 },
+    contentScrollContent: { paddingBottom: 8 },
+    uploadFooter: { paddingTop: 10, borderTopWidth: 1 },
 
     // State helpers
     stateText: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
@@ -360,7 +443,7 @@ const styles = StyleSheet.create({
     ghostBtn: { paddingHorizontal: 28, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5 },
 
     // Header
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
     headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     headerIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
     title: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3 },
@@ -368,7 +451,7 @@ const styles = StyleSheet.create({
     closeBtn: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 
     // Tabs
-    tabRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+    tabRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
     tab: {
         flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
         gap: 6, paddingVertical: 11, paddingHorizontal: 6,
@@ -378,39 +461,39 @@ const styles = StyleSheet.create({
     tabText: { fontSize: 12 },
 
     // Account card
-    accountCard: { borderRadius: 18, borderWidth: 1, overflow: 'hidden', marginBottom: 14 },
+    accountCard: { borderRadius: 18, borderWidth: 1, overflow: 'hidden', marginBottom: 10 },
     cardStripe: { height: 4 },
-    cardBody: { padding: 16 },
-    cardBankRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+    cardBody: { padding: 12 },
+    cardBankRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
     cardBankName: { fontSize: 15, fontWeight: '800', flex: 1 },
     typePill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
     typePillText: { fontSize: 11, fontWeight: '700' },
-    divider: { height: 1, marginBottom: 14 },
+    divider: { height: 1, marginBottom: 10 },
 
     // Info banner
     infoBanner: {
         flexDirection: 'row', alignItems: 'center', gap: 10,
-        padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 22,
+        padding: 10, borderRadius: 12, borderWidth: 1, marginBottom: 12,
     },
     infoText: { flex: 1, fontSize: 12, fontWeight: '500', lineHeight: 17 },
 
     // Section header
-    sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
     sectionBar: { width: 3, height: 16, borderRadius: 2 },
     sectionTitle: { fontSize: 15, fontWeight: '800' },
 
     // Image picker
     pickArea: {
         borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed',
-        paddingVertical: 30, alignItems: 'center', gap: 8, marginBottom: 16,
+        paddingVertical: 16, alignItems: 'center', gap: 6, marginBottom: 8,
     },
-    pickIconCircle: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+    pickIconCircle: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
     pickTitle: { fontSize: 14, fontWeight: '700' },
     pickSub: { fontSize: 12, fontWeight: '500' },
 
     // Preview
-    previewWrapper: { borderRadius: 16, overflow: 'hidden', marginBottom: 16 },
-    previewImage: { width: '100%', height: 240, backgroundColor: '#111' },
+    previewWrapper: { borderRadius: 16, overflow: 'hidden', marginBottom: 8 },
+    previewImage: { width: '100%', height: 160, backgroundColor: '#111' },
     removeBtn: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 16, padding: 2 },
     previewBadge: {
         position: 'absolute', bottom: 10, left: 10,
@@ -425,4 +508,25 @@ const styles = StyleSheet.create({
         gap: 10, height: 54, borderRadius: 16,
     },
     uploadBtnText: { fontSize: 15, fontWeight: '800' },
+
+    // Fullscreen viewer
+    viewerRoot: { flex: 1, backgroundColor: '#000' },
+    viewerClose: {
+        position: 'absolute', top: 40, right: 20,
+        width: 44, height: 44, borderRadius: 22,
+        backgroundColor: 'rgba(255,255,255,0.18)',
+        alignItems: 'center', justifyContent: 'center',
+    },
+    viewerControls: {
+        position: 'absolute', bottom: 40, alignSelf: 'center',
+        flexDirection: 'row', alignItems: 'center', gap: 14,
+        backgroundColor: 'rgba(255,255,255,0.18)',
+        paddingHorizontal: 12, paddingVertical: 8, borderRadius: 30,
+    },
+    viewerBtn: {
+        width: 40, height: 40, borderRadius: 20,
+        backgroundColor: 'rgba(255,255,255,0.15)',
+        alignItems: 'center', justifyContent: 'center',
+    },
+    viewerZoomText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14, minWidth: 48, textAlign: 'center' },
 });

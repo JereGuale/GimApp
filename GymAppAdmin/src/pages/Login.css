@@ -34,30 +34,33 @@
 
 .login-logo {
   text-align: center;
-  margin-bottom: 36px;
+  margin-bottom: 24px;
 }
 
 .login-logo-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--primary);
-  margin-bottom: 16px;
+  margin: 16px 0 14px;
 }
 
-.login-brand {
-  font-size: 24px;
-  font-weight: 800;
-  color: var(--text);
-  letter-spacing: -0.03em;
-  margin: 0 0 6px;
+.login-logo-image {
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
 }
 
 .login-subtitle {
-  color: var(--text-secondary);
+  color: #0F172A;
   font-size: 13.5px;
   margin: 0;
   font-weight: 500;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+}
+
+:root.dark .login-subtitle {
+  color: #F8FAFC;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 .login-form {

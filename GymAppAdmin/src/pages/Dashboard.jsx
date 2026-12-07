@@ -117,7 +117,7 @@ export default function Dashboard() {
           // Fallback optimizado con limit=5
           try {
             const [subsData, ordersCountData] = await Promise.all([
-              apiFetch('/trainer/subscriptions?limit=5').catch(() => []),
+              apiFetch('/admin/subscriptions?limit=5').catch(() => []),
               apiFetch('/admin/orders/pending-count').catch(() => ({ count: 0 })),
             ]);
             if (isMounted) {

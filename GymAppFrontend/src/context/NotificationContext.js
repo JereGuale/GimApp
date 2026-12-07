@@ -1,7 +1,21 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { NotificationAPI } from '../services/notificationService';
 import { useAuth } from './AuthContext';
+
+const LOCAL_NOTIFICATION_CHANNEL_ID = 'gigafit-alerts';
+
+if (Platform.OS !== 'web') {
+    Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: true,
+            shouldSetBadge: true,
+        }),
+    });
+}
 
 const NotificationContext = createContext();
 
@@ -11,6 +25,62 @@ export function NotificationProvider({ children }) {
     const [unreadCount, setUnreadCount] = useState(0);
     const [loading, setLoading] = useState(false);
     const intervalRef = useRef(null);
+    const initializedRef = useRef(false);
+    const seenIdsRef = useRef(new Set());
+    const hasPermissionRef = useRef(false);
+
+    const ensureLocalNotificationPermission = useCallback(async () => {
+        if (Platform.OS === 'web') return false;
+        try {
+            if (Platform.OS === 'android') {
+                await Notifications.setNotificationChannelAsync(LOCAL_NOTIFICATION_CHANNEL_ID, {
+                    name: 'Alertas GigaFit Gym',
+                    importance: Notifications.AndroidImportance.MAX,
+                    vibrationPattern: [0, 250, 250, 250],
+                    lightColor: '#F97316',
+                });
+            }
+            const { status: existingStatus } = await Notifications.getPermissionsAsync();
+            let finalStatus = existingStatus;
+            if (existingStatus !== 'granted') {
+                const { status } = await Notifications.requestPermissionsAsync();
+                finalStatus = status;
+            }
+            hasPermissionRef.current = finalStatus === 'granted';
+            return hasPermissionRef.current;
+        } catch (error) {
+            console.warn('[Notifications] Could not configure local notifications:', error);
+            return false;
+        }
+    }, []);
+
+    const presentLocalNotifications = useCallback(async (items) => {
+        if (Platform.OS === 'web' || !items || items.length === 0) return;
+        const granted = hasPermissionRef.current || (await ensureLocalNotificationPermission());
+        if (!granted) return;
+
+        for (const item of items) {
+            try {
+                await Notifications.scheduleNotificationAsync({
+                    content: {
+                        title: item.title || 'GigaFit Gym',
+                        body: item.message || 'Tienes una nueva notificación.',
+                        data: {
+                            notificationId: item.id,
+                            type: item.type,
+                            ...(item.data || {}),
+                        },
+                        sound: 'default',
+                    },
+                    trigger: Platform.OS === 'android'
+                        ? { channelId: LOCAL_NOTIFICATION_CHANNEL_ID }
+                        : null,
+                });
+            } catch (error) {
+                console.warn('[Notifications] Error presenting local alert:', error);
+            }
+        }
+    }, [ensureLocalNotificationPermission]);
 
     const fetchUnreadCount = useCallback(async () => {
         if (!user || !token) return;
@@ -23,15 +93,32 @@ export function NotificationProvider({ children }) {
     const fetchNotifications = useCallback(async (silent = false) => {
         if (!user || !token) return;
         if (!silent) setLoading(true);
-        const result = await NotificationAPI.getNotifications(token);
-        if (result.success) {
-            setNotifications(result.data);
-            // Update unread count from data
-            const unread = result.data.filter(n => !n.read_at).length;
-            setUnreadCount(unread);
+        try {
+            const result = await NotificationAPI.getNotifications(token);
+            if (result.success) {
+                const list = Array.isArray(result.data) ? result.data : [];
+                setNotifications(list);
+                // Update unread count from data
+                const unread = list.filter(n => !n.read_at).length;
+                setUnreadCount(unread);
+
+                if (!initializedRef.current) {
+                    list.forEach(n => seenIdsRef.current.add(n.id));
+                    initializedRef.current = true;
+                } else {
+                    const newlyArrived = list.filter(
+                        n => !n.read_at && !seenIdsRef.current.has(n.id)
+                    );
+                    list.forEach(n => seenIdsRef.current.add(n.id));
+                    if (newlyArrived.length > 0) {
+                        presentLocalNotifications(newlyArrived);
+                    }
+                }
+            }
+        } finally {
+            if (!silent) setLoading(false);
         }
-        if (!silent) setLoading(false);
-    }, [user, token]);
+    }, [user, token, presentLocalNotifications]);
 
     const markAsRead = useCallback(async (notificationId) => {
         const result = await NotificationAPI.markAsRead(notificationId);
@@ -69,9 +156,19 @@ export function NotificationProvider({ children }) {
     }, []);
 
     useEffect(() => {
+        initializedRef.current = false;
+        seenIdsRef.current = new Set();
+        if (user && token) {
+            ensureLocalNotificationPermission();
+        }
+    }, [user?.id, token, ensureLocalNotificationPermission]);
+
+    useEffect(() => {
         if (!user || !token) {
             setNotifications([]);
             setUnreadCount(0);
+            initializedRef.current = false;
+            seenIdsRef.current = new Set();
             return undefined;
         }
 
@@ -82,23 +179,23 @@ export function NotificationProvider({ children }) {
                 fetchNotifications(true);
             }
         });
-        if (typeof window === 'undefined') {
-            return () => {
-                if (intervalRef.current) {
-                    clearInterval(intervalRef.current);
-                }
-                appStateSubscription.remove();
-            };
-        }
+        const supportsWindowFocusEvents =
+            typeof window !== 'undefined' &&
+            typeof window.addEventListener === 'function' &&
+            typeof window.removeEventListener === 'function';
         const handleWindowFocus = () => fetchNotifications(true);
-        window.addEventListener('focus', handleWindowFocus);
+        if (supportsWindowFocusEvents) {
+            window.addEventListener('focus', handleWindowFocus);
+        }
 
         return () => {
             if (intervalRef.current) {
                 clearInterval(intervalRef.current);
             }
             appStateSubscription.remove();
-            window.removeEventListener('focus', handleWindowFocus);
+            if (supportsWindowFocusEvents) {
+                window.removeEventListener('focus', handleWindowFocus);
+            }
         };
     }, [user, token, fetchNotifications]);
 

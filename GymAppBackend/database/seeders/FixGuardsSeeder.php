@@ -16,9 +16,9 @@ class FixGuardsSeeder extends Seeder
         DB::table('roles')->update(['guard_name' => 'sanctum']);
         DB::table('permissions')->update(['guard_name' => 'sanctum']);
 
-        $superAdmin = Role::where('name', 'super_admin')->first();
-        if (!$superAdmin) {
-            $superAdmin = Role::create(['name' => 'super_admin', 'guard_name' => 'sanctum']);
+        $adminRole = Role::where('name', 'admin')->first();
+        if (!$adminRole) {
+            $adminRole = Role::create(['name' => 'admin', 'guard_name' => 'sanctum']);
         }
 
         $user = User::where('email', 'admin@fitness.com')->first();
@@ -26,11 +26,11 @@ class FixGuardsSeeder extends Seeder
             // Raw DB insert to bypass Spatie cache issues
             DB::table('model_has_roles')->where('model_id', $user->id)->delete();
             DB::table('model_has_roles')->insert([
-                'role_id' => $superAdmin->id,
+                'role_id' => $adminRole->id,
                 'model_type' => 'App\\Models\\User',
                 'model_id' => $user->id
             ]);
-            $this->command->info('Configured admin user with super_admin (sanctum)');
+            $this->command->info('Configured admin user with admin (sanctum)');
         }
 
         // Clear cache

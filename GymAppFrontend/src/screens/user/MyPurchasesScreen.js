@@ -234,7 +234,7 @@ export default function MyPurchasesScreen() {
                 <View style={styles.orderFooterRow}>
                     <Text style={[styles.orderTotal, { color: theme.colors.text }]}>
                         Total:{" "}
-                        <Text style={{ color: "#FF6A1A" }}>${Number(order.total || 0).toFixed(2)}</Text>
+                        <Text style={{ color: theme.colors.orange }}>${Number(order.total || 0).toFixed(2)}</Text>
                     </Text>
                     <TouchableOpacity
                         style={styles.receiptBadge}
@@ -247,13 +247,13 @@ export default function MyPurchasesScreen() {
                         <Ionicons
                             name={receiptUrl ? "document-attach-outline" : "document-outline"}
                             size={13}
-                            color={receiptUrl ? "#22C55E" : "#EF4444"}
+                            color={receiptUrl ? theme.colors.orange : "#EF4444"}
                         />
-                        <Text style={[styles.receiptText, { color: receiptUrl ? "#22C55E" : "#EF4444" }]}>
+                        <Text style={[styles.receiptText, { color: receiptUrl ? theme.colors.orange : "#EF4444" }]}>
                             {receiptUrl ? "Ver comprobante" : "Sin comprobante"}
                         </Text>
                         {receiptUrl && (
-                            <Ionicons name="chevron-forward" size={11} color="#22C55E" />
+                            <Ionicons name="chevron-forward" size={11} color={theme.colors.orange} />
                         )}
                     </TouchableOpacity>
                 </View>
@@ -342,8 +342,8 @@ export default function MyPurchasesScreen() {
                                 style={[
                                     styles.filterChip,
                                     {
-                                        borderColor: isActive ? "#FF6A1A" : theme.colors.border,
-                                        backgroundColor: isActive ? "#FF6A1A" : theme.colors.surface,
+                                        borderColor: isActive ? theme.colors.orange : theme.colors.border,
+                                        backgroundColor: isActive ? theme.colors.orange : theme.colors.surface,
                                     },
                                 ]}
                             >

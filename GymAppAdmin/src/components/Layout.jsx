@@ -8,7 +8,6 @@ import {
   ShoppingBag, 
   Tags, 
   Users, 
-  FolderOpen, 
   Package, 
   Image, 
   TrendingUp, 
@@ -17,8 +16,6 @@ import {
   Bell,
   Sun,
   Moon,
-  ChevronRight,
-  Dumbbell,
   Menu,
   Landmark
 } from 'lucide-react';
@@ -220,10 +217,10 @@ export default function Layout({ children }) {
       <aside className={`sidebar ${isTabletExpanded ? 'sidebar--expanded' : ''} ${isMobileOpen ? 'sidebar--open' : ''}`}>
         <div className="sidebar-logo">
           <span className="sidebar-logo-icon">
-            <Dumbbell size={24} />
+            <img src="/gigafit-gym-logo.png" alt="GIGAFIT GYM" className="sidebar-logo-image" />
           </span>
           <div>
-            <div className="sidebar-brand">GigaFit Gim</div>
+            <div className="sidebar-brand">GIGAFIT GYM</div>
             <div className="sidebar-role">Panel Admin</div>
           </div>
         </div>
@@ -256,7 +253,7 @@ export default function Layout({ children }) {
         <div className="sidebar-footer">
           <div className="sidebar-user">
             <div className="sidebar-avatar">
-              {user?.name?.[0]?.toUpperCase() || 'A'}
+              <img src="/gigafit-gym-logo.png" alt="" className="sidebar-avatar-image" />
             </div>
             <div className="sidebar-user-info">
               <div className="sidebar-user-name">{user?.name || 'Admin'}</div>
@@ -280,14 +277,7 @@ export default function Layout({ children }) {
             >
               <Menu size={20} />
             </button>
-            <div>
-              <div className="topbar-breadcrumb">
-                <span>GigaFit Gim</span>
-                <ChevronRight size={12} className="topbar-breadcrumb-sep" />
-                <span>Administración</span>
-              </div>
-              <h1 className="topbar-title">{pageTitle}</h1>
-            </div>
+            <h1 className="topbar-title">{pageTitle}</h1>
           </div>
           <div className="topbar-right">
             {/* Theme Toggle Button */}
@@ -397,15 +387,6 @@ export default function Layout({ children }) {
               </div>
             )}
 
-            <div className="topbar-divider"></div>
-
-            {/* Admin Avatar & Email */}
-            <div className="topbar-profile">
-              <span className="topbar-profile-name">{user?.name || 'Admin'}</span>
-              <div className="topbar-profile-avatar">
-                {user?.name?.[0]?.toUpperCase() || 'A'}
-              </div>
-            </div>
           </div>
         </header>
         <main className="content">

@@ -48,9 +48,10 @@ class Notification extends Model
     public static function notifyAdmins($subscription)
     {
         try {
-            $admins = User::whereHas('roles', function($q) {
-                $q->whereIn('name', ['admin', 'super_admin']);
-            })->get();
+            $admins = User::whereIn('role', ['admin', 'super_admin'])
+                ->orWhereHas('roles', function($q) {
+                    $q->whereIn('name', ['admin', 'super_admin']);
+                })->get();
 
             foreach ($admins as $admin) {
                 self::create([
@@ -118,9 +119,10 @@ class Notification extends Model
     public static function notifyAdminsAboutOrder($order)
     {
         try {
-            $admins = User::whereHas('roles', function($q) {
-                $q->whereIn('name', ['admin', 'super_admin']);
-            })->get();
+            $admins = User::whereIn('role', ['admin', 'super_admin'])
+                ->orWhereHas('roles', function($q) {
+                    $q->whereIn('name', ['admin', 'super_admin']);
+                })->get();
             $itemCount = is_array($order->items) ? count($order->items) : 0;
 
             foreach ($admins as $admin) {

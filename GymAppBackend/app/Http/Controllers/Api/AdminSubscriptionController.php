@@ -8,7 +8,7 @@ use App\Models\Subscription;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TrainerSubscriptionController extends Controller
+class AdminSubscriptionController extends Controller
 {
     /**
      * Get all subscriptions (filterable)

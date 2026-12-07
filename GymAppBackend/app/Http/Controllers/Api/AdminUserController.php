@@ -7,7 +7,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Http\Request;
 
-class SuperAdminUserController extends Controller
+class AdminUserController extends Controller
 {
     public function index(Request $request)
     {

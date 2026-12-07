@@ -12,7 +12,6 @@ class Subscription extends Model
         'status',
         'payment_method',
         'payment_receipt',
-        'card_data',
         'approved_by',
         'approved_at',
         'rejection_reason',

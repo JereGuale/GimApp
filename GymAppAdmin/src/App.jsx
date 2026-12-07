@@ -1,7 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import Layout from './components/Layout';
 
 // Lazy-loaded pages (Code Splitting for fast initial bundle)
@@ -10,13 +10,36 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Subscriptions = lazy(() => import('./pages/Subscriptions'));
 const Orders = lazy(() => import('./pages/Orders'));
 const Users = lazy(() => import('./pages/Users'));
-const Categories = lazy(() => import('./pages/Categories'));
 const Products = lazy(() => import('./pages/Products'));
 const Banners = lazy(() => import('./pages/Banners'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Settings = lazy(() => import('./pages/Settings'));
 const SubscriptionPlans = lazy(() => import('./pages/SubscriptionPlans'));
 const Banks = lazy(() => import('./pages/Banks'));
+
+function StartupSplash() {
+  const [visible, setVisible] = useState(true);
+  const { isDark } = useTheme();
+
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(false), 1600);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      className={`startup-splash ${isDark ? 'startup-splash--dark' : 'startup-splash--light'}`}
+      role="status"
+      aria-label="Iniciando GIGAFIT GYM"
+    >
+      <div className="startup-splash-content">
+        <img src="/gigafit-gym-logo.png" alt="GIGAFIT GYM" className="startup-splash-logo" />
+      </div>
+    </div>
+  );
+}
 
 function PageFallback() {
   return (
@@ -44,8 +67,9 @@ function PageFallback() {
 }
 
 function PrivateLayout() {
-  const { token } = useAuth();
-  return token ? <Layout /> : <Navigate to="/login" replace />;
+  const { token, user } = useAuth();
+  const isAdmin = Boolean(token && user && ['admin', 'super_admin'].includes(user.role));
+  return isAdmin ? <Layout /> : <Navigate to="/login" replace />;
 }
 
 function PublicRoute({ children }) {
@@ -56,6 +80,7 @@ function PublicRoute({ children }) {
 export default function App() {
   return (
     <ThemeProvider>
+      <StartupSplash />
       <AuthProvider>
         <BrowserRouter>
           <Routes>
@@ -110,14 +135,6 @@ export default function App() {
                 element={
                   <Suspense fallback={<PageFallback />}>
                     <Users />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="/categorias"
-                element={
-                  <Suspense fallback={<PageFallback />}>
-                    <Categories />
                   </Suspense>
                 }
               />

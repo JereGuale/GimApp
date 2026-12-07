@@ -157,7 +157,7 @@ export default function Subscriptions() {
       : 'la fecha indicada en tu aplicación';
 
     return `¡Hola, *${clientName}*! 🎉\n\n` +
-      `¡Bienvenido/a a *Gigafit Gim*! Confirmamos tu comprobante de pago y tu membresía ya está activa.\n\n` +
+      `¡Bienvenido/a a *GIGAFIT GYM*! Confirmamos tu comprobante de pago y tu membresía ya está activa.\n\n` +
       `📋 *Detalles de tu membresía:*\n` +
       `🔹 Plan contratado: *${planName}*\n` +
       `🔹 Vigencia: del *${startsAtDate}* al *${endsAtDate}*\n\n` +
@@ -181,7 +181,7 @@ export default function Subscriptions() {
     if (!expState.isExpired && [5, 3, 1].includes(expState.diffDays)) {
       const daysMsg = expState.diffDays === 1 ? 'queda solo 1 día' : `quedan ${expState.diffDays} días`;
       return `¡Hola, *${clientName}*! 💪 Esperamos que te encuentres excelente.\n\n` +
-        `Te saludamos cordialmente de parte del equipo de *Gigafit Gim*.\n` +
+        `Te saludamos cordialmente de parte del equipo de *GIGAFIT GYM*.\n` +
         `Te recordamos que tu membresía (*${planName}*) vence el *${endsAtDate}*; ${daysMsg}.\n\n` +
         `Queremos ayudarte a mantener tu continuidad de entrenamiento. Cuando desees renovar, puedes hacerlo en recepción o desde nuestra aplicación móvil.\n\n` +
         `Si tienes alguna pregunta, escríbenos por aquí. ¡Te esperamos en el gym! 🥊`;
@@ -189,12 +189,12 @@ export default function Subscriptions() {
 
     if (!expState.isExpired) {
       return `¡Hola, *${clientName}*!\n\n` +
-        `Te saludamos de parte de *Gigafit Gim*. Tu membresía *${planName}* se encuentra activa hasta el *${endsAtDate}*.\n\n` +
+        `Te saludamos de parte de *GIGAFIT GYM*. Tu membresía *${planName}* se encuentra activa hasta el *${endsAtDate}*.\n\n` +
         `Si necesitas información sobre tu membresía o tienes alguna consulta, escríbenos por este medio.`;
     }
 
     return `¡Hola, *${clientName}*! 💪 Esperamos que te encuentres con la mejor energía.\n\n` +
-      `Te saludamos cordialmente de parte del equipo de *Gigafit Gim*.\n` +
+      `Te saludamos cordialmente de parte del equipo de *GIGAFIT GYM*.\n` +
       `Te escribimos para recordarte de forma atenta que tu plan de membresía (*${planName}*) finalizó el *${endsAtDate}*.\n\n` +
       `Sabemos lo importante que es mantener la constancia en tus entrenamientos para alcanzar tus metas físicas y de salud. ¡No dejes que tu progreso se detenga! 🔥\n\n` +
       `📋 *Opciones rápidas para renovar tu membresía:*\n` +
@@ -238,7 +238,7 @@ export default function Subscriptions() {
     // Auto-save phone to backend so it's permanently stored for this client
     if (whatsappModal.sub?.id) {
       try {
-        await apiFetch(`/trainer/subscriptions/${whatsappModal.sub.id}/phone`, {
+        await apiFetch(`/admin/subscriptions/${whatsappModal.sub.id}/phone`, {
           method: 'POST',
           body: JSON.stringify({ phone: currentPhone })
         });
@@ -259,7 +259,7 @@ export default function Subscriptions() {
     if (!noteModal?.sub) return;
     setNoteModal(prev => ({ ...prev, saving: true }));
     try {
-      await apiFetch(`/trainer/subscriptions/${noteModal.sub.id}/notes`, {
+      await apiFetch(`/admin/subscriptions/${noteModal.sub.id}/notes`, {
         method: 'POST',
         body: JSON.stringify({ notes: noteModal.note.trim() || null })
       });
@@ -374,7 +374,7 @@ export default function Subscriptions() {
     if (!editClientModal?.sub) return;
     setEditClientModal(prev => ({ ...prev, saving: true }));
     try {
-      const res = await apiFetch(`/trainer/subscriptions/${editClientModal.sub.id}/client-details`, {
+      const res = await apiFetch(`/admin/subscriptions/${editClientModal.sub.id}/client-details`, {
         method: 'POST',
         body: JSON.stringify({
           name: editClientModal.name.trim(),
@@ -578,11 +578,11 @@ export default function Subscriptions() {
   };
 
 
-  const fetchSubs = (background = false) => {
+  const fetchSubs = useCallback((background = false) => {
     if (!background && !cachedSubs) {
       setLoading(true);
     }
-    return apiFetch('/trainer/subscriptions')
+    return apiFetch('/admin/subscriptions', { skipCache: true })
       .then(d => {
         const list = Array.isArray(d) ? d : [];
         cachedSubs = list;
@@ -592,7 +592,7 @@ export default function Subscriptions() {
         if (!cachedSubs) setSubs([]);
       })
       .finally(() => setLoading(false));
-  };
+  }, []);
 
   useEffect(() => { 
     fetchSubs(Boolean(cachedSubs)); 
@@ -605,7 +605,11 @@ export default function Subscriptions() {
         })
         .catch(() => {});
     }
-  }, []);
+    const refreshTimer = window.setInterval(() => {
+      if (!document.hidden) fetchSubs(true);
+    }, 35000);
+    return () => window.clearInterval(refreshTimer);
+  }, [fetchSubs]);
 
   // Reset pagination when searching or filtering
   useEffect(() => {
@@ -668,6 +672,10 @@ export default function Subscriptions() {
       (s.resolved_phone && s.resolved_phone.includes(query));
 
     return matchFilter && matchSearch;
+  }).sort((a, b) => {
+    if (a.status === 'pending' && b.status !== 'pending') return -1;
+    if (b.status === 'pending' && a.status !== 'pending') return 1;
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
   });
 
   // Calculate paginated slice
@@ -678,6 +686,12 @@ export default function Subscriptions() {
   );
 
   const handleApprove = (id) => {
+    const subscription = subs.find(item => item.id === id);
+    if (subscription && !getReceiptUrl(subscription)) {
+      setError('No se puede aprobar la suscripción porque aún no tiene comprobante de pago.');
+      return;
+    }
+
     setConfirmModal({
       title: '¿Aprobar Suscripción?',
       message: '¿Estás seguro de que deseas aprobar esta suscripción? Esto activará la membresía del usuario.',
@@ -694,7 +708,7 @@ export default function Subscriptions() {
     setSubs(s => s.map(x => x.id === id ? { ...x, status: 'active' } : x));
     cachedSubs = subs.map(x => x.id === id ? { ...x, status: 'active' } : x);
     try {
-      await apiFetch(`/trainer/subscriptions/${id}/approve`, { method: 'POST' });
+      await apiFetch(`/admin/subscriptions/${id}/approve`, { method: 'POST' });
       setSuccess('Suscripción aprobada exitosamente');
       fetchSubs(true); // silent background refresh
     } catch (e) {
@@ -720,7 +734,7 @@ export default function Subscriptions() {
     setSubs(s => s.map(x => x.id === id ? { ...x, status: 'rejected' } : x));
     cachedSubs = subs.map(x => x.id === id ? { ...x, status: 'rejected' } : x);
     try {
-      await apiFetch(`/trainer/subscriptions/${id}/reject`, {
+      await apiFetch(`/admin/subscriptions/${id}/reject`, {
         method: 'POST',
         body: JSON.stringify({ reason: rejectionReason || 'Comprobante no válido' })
       });
@@ -748,7 +762,7 @@ export default function Subscriptions() {
     cachedSubs = subs.filter(x => x.id !== id);
     setDeleteModal(null);
     try {
-      await apiFetch(`/trainer/subscriptions/${id}`, { method: 'DELETE' });
+      await apiFetch(`/admin/subscriptions/${id}`, { method: 'DELETE' });
       setSuccess('Suscripción eliminada exitosamente');
       fetchSubs(true); // silent background refresh
     } catch (e) {
@@ -776,7 +790,7 @@ export default function Subscriptions() {
     setSubs(s => s.map(x => x.id === id ? { ...x, status: 'active' } : x));
     cachedSubs = subs.map(x => x.id === id ? { ...x, status: 'active' } : x);
     try {
-      await apiFetch(`/trainer/subscriptions/${id}/renew`, { method: 'POST' });
+      await apiFetch(`/admin/subscriptions/${id}/renew`, { method: 'POST' });
       setSuccess('Suscripción renovada exitosamente');
       fetchSubs(true); // silent background refresh
     } catch (e) {
@@ -1025,7 +1039,7 @@ export default function Subscriptions() {
                         <td style={{ textAlign: 'right' }}>
                           <div className="table-actions-container">
                             {/* View Receipt Button */}
-                            {getReceiptUrl(s) && (
+                            {(getReceiptUrl(s) || s.status === 'pending') && (
                               <div className="subscription-action-wrapper">
                                 <button
                                   type="button"
@@ -1192,10 +1206,10 @@ export default function Subscriptions() {
                   {/* Receipt & Validation actions */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
 
-                    {getReceiptUrl(s) && (
+                    {(getReceiptUrl(s) || s.status === 'pending') && (
                       <button
                         type="button"
-                        className="btn btn--secondary"
+                        className={`btn btn--secondary ${s.status === 'pending' ? 'btn-eye-action--pending' : ''}`}
                         style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 38 }}
                         onClick={() => handleOpenReceiptModal(s)}
                       >
@@ -1343,7 +1357,7 @@ export default function Subscriptions() {
                           const planName = receiptModal.plan?.name || 'Membresía Gym';
                           const planPrice = receiptModal.plan?.price ? `$${Number(receiptModal.plan.price).toFixed(2)}` : '';
 
-                          const message = `¡Hola ${clientName}! 👋 Gracias por elegir Gigafit Gim.
+                          const message = `¡Hola ${clientName}! 👋 Gracias por elegir GIGAFIT GYM.
 
 Hemos recibido tu solicitud de membresía:
 ⭐ *Plan:* ${planName} ${planPrice ? `(${planPrice})` : ''}
@@ -1436,7 +1450,8 @@ Estamos validando tu comprobante de pago para activar tu membresía de inmediato
                       <button
                         className="btn btn--success"
                         style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 40 }}
-                        disabled={actionLoading === receiptModal.id + '_approve'}
+                        disabled={!getReceiptUrl(receiptModal) || actionLoading === receiptModal.id + '_approve'}
+                        title={!getReceiptUrl(receiptModal) ? 'No se puede aprobar sin comprobante' : undefined}
                         onClick={() => {
                           handleApprove(receiptModal.id);
                           setReceiptModal(null);
@@ -2212,13 +2227,7 @@ Estamos validando tu comprobante de pago para activar tu membresía de inmediato
               <div className="membership-actions-grid">
                 {s.status === 'pending' ? (
                   <section className="membership-actions-section">
-                    <h4 className="membership-actions-section-title">Revisión de pago</h4>
-                    <button type="button" className="membership-action-card membership-action-card--success" onClick={() => { setActiveDropdown(null); handleApprove(s.id); }}>
-                      <Check size={18} /><span><strong>Aprobar pago</strong><small>Activar esta membresía</small></span>
-                    </button>
-                    <button type="button" className="membership-action-card membership-action-card--danger" onClick={() => { setActiveDropdown(null); handleReject(s.id); }}>
-                      <X size={18} /><span><strong>Rechazar pago</strong><small>Marcar comprobante como rechazado</small></span>
-                    </button>
+                    <h4 className="membership-actions-section-title">Opción de pago</h4>
                     <button type="button" className="membership-action-card membership-action-card--danger" onClick={() => { setActiveDropdown(null); handleDelete(s); }}>
                       <Trash2 size={18} /><span><strong>Eliminar suscripción</strong><small>Eliminar suscripción y registro</small></span>
                     </button>

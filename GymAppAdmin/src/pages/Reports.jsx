@@ -21,7 +21,6 @@ import {
   Search,
   Download,
   Copy,
-  Send,
   ExternalLink,
   Phone,
   UserCheck,
@@ -590,7 +589,7 @@ export default function Reports() {
       </head>
       <body>
         <table>
-          <tr><th colspan="8" style="background-color: #1e3a8a; color: #ffffff; font-size: 15pt; font-weight: bold; text-align: center; padding: 14px;">GIGAFIT GIM - REPORTE MENSUAL DE COMPRAS</th></tr>
+          <tr><th colspan="8" style="background-color: #1e3a8a; color: #ffffff; font-size: 15pt; font-weight: bold; text-align: center; padding: 14px;">GIGAFIT GYM - REPORTE MENSUAL DE COMPRAS</th></tr>
           <tr style="background-color: #f1f5f9;"><td colspan="8" style="padding: 8px 12px; font-size: 10pt; color: #475569; text-align: center; border-bottom: 2px solid #cbd5e1;">
             <strong>Período:</strong> ${escapeHtml(monthName)} de ${selectedYear} &nbsp;|&nbsp;
             <strong>Total Compras:</strong> ${filteredOrders.length} &nbsp;|&nbsp;
@@ -758,7 +757,7 @@ export default function Reports() {
         <table>
           <tr>
             <th colspan="9" style="background-color: #1e3a8a; color: #ffffff; font-size: 15pt; font-weight: bold; text-align: center; padding: 14px; height: 42px;">
-              GIGAFIT GIM - REPORTE MENSUAL DE MEMBRESÍAS
+              GIGAFIT GYM - REPORTE MENSUAL DE MEMBRESÍAS
             </th>
           </tr>
           <tr style="background-color: #f1f5f9;">
@@ -903,7 +902,7 @@ export default function Reports() {
         <table>
           <tr>
             <th colspan="5" style="background-color: #065f46; color: #ffffff; font-size: 15pt; font-weight: bold; text-align: center; padding: 14px; height: 42px;">
-              GIGAFIT GIM - REPORTE DIARIO DE ASISTENCIAS
+              GIGAFIT GYM - REPORTE DIARIO DE ASISTENCIAS
             </th>
           </tr>
           <tr style="background-color: #f1f5f9;">
@@ -961,7 +960,7 @@ export default function Reports() {
     if (status.type === 'expiring') {
       const daysMsg = status.diffDays === 0 ? '¡Vence hoy!' : (status.diffDays === 1 ? '¡Queda solo 1 día!' : `¡Quedan ${status.diffDays} días!`);
       return `¡Hola, *${clientName}*! 💪 Esperamos que te encuentres excelente.\n\n` +
-        `Te saludamos cordialmente de parte del equipo de *Gigafit Gim*.\n` +
+        `Te saludamos cordialmente de parte del equipo de *GIGAFIT GYM*.\n` +
         `Te recordamos atentamente que tu membresía (*${planName}*) está próxima a vencer el *${endsAtDate}* (${daysMsg}).\n\n` +
         `Mantener la constancia y no perder tus días de entrenamiento es clave para tus metas físicas y de bienestar. ¡Tu disciplina hace la diferencia! 🔥\n\n` +
         `📋 *Puedes renovar anticipadamente:*\n` +
@@ -972,7 +971,7 @@ export default function Reports() {
     }
 
     return `¡Hola, *${clientName}*! 💪 Esperamos que te encuentres con la mejor energía.\n\n` +
-      `Te saludamos cordialmente de parte del equipo de *Gigafit Gim*.\n` +
+      `Te saludamos cordialmente de parte del equipo de *GIGAFIT GYM*.\n` +
       `Te escribimos para recordarte de manera atenta que tu plan de membresía (*${planName}*) finalizó el *${endsAtDate}*.\n\n` +
       `Sabemos lo importante que es mantener la constancia en tus entrenamientos para alcanzar tus metas físicas y de salud. ¡No dejes que tu progreso se detenga! 🔥\n\n` +
       `📋 *Opciones rápidas para renovar tu membresía:*\n` +
@@ -1002,7 +1001,7 @@ export default function Reports() {
 
     if (whatsappModal.sub?.id) {
       try {
-        await apiFetch(`/trainer/subscriptions/${whatsappModal.sub.id}/phone`, {
+        await apiFetch(`/admin/subscriptions/${whatsappModal.sub.id}/phone`, {
           method: 'POST',
           body: JSON.stringify({ phone: currentPhone })
         });
@@ -1102,7 +1101,7 @@ export default function Reports() {
     if (!editClientModal?.sub) return;
     setEditClientModal(prev => ({ ...prev, saving: true }));
     try {
-      const res = await apiFetch(`/trainer/subscriptions/${editClientModal.sub.id}/client-details`, {
+      const res = await apiFetch(`/admin/subscriptions/${editClientModal.sub.id}/client-details`, {
         method: 'POST',
         body: JSON.stringify({
           name: editClientModal.name.trim(),
@@ -1264,7 +1263,7 @@ export default function Reports() {
     setSubmittingManualSub(true);
 
     try {
-      await apiFetch('/trainer/subscriptions/create', {
+      await apiFetch('/admin/subscriptions/create', {
         method: 'POST',
         body: JSON.stringify({
           user_id: parseInt(finalUserId),
@@ -1523,7 +1522,7 @@ export default function Reports() {
                 ) : (
                   <>
                     <div className="table-wrap">
-                      <table className="reports-premium-table">
+                      <table className="reports-premium-table reports-premium-table--monthly">
                         <thead>
                           <tr>
                             <th>Usuario</th>
@@ -1561,7 +1560,7 @@ export default function Reports() {
                                       whiteSpace: 'nowrap',
                                       overflow: 'hidden',
                                       textOverflow: 'ellipsis'
-                                    }} title={`Nota administrativa: ${sub.notes}`}>
+                                    }} className="monthly-membership-note" title={`Nota administrativa: ${sub.notes}`}>
                                       <FileText size={11} style={{ flexShrink: 0, color: '#d97706' }} />
                                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub.notes}</span>
                                     </div>
@@ -1577,7 +1576,7 @@ export default function Reports() {
                                   </span>
                                 </td>
                                 <td>
-                                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                                  <div className="monthly-membership-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                                     <button
                                       type="button"
                                       className="btn btn--secondary"
@@ -1605,10 +1604,7 @@ export default function Reports() {
                                         style={{
                                           display: 'inline-flex',
                                           alignItems: 'center',
-                                          gap: 6,
-                                          background: status.type === 'expired' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(37, 211, 102, 0.12)',
-                                          color: status.type === 'expired' ? '#dc2626' : '#15803d',
-                                          border: `1px solid ${status.type === 'expired' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(37, 211, 102, 0.3)'}`
+                                          gap: 6
                                         }}
                                       >
                                         <WhatsAppIcon size={15} />
@@ -2721,7 +2717,7 @@ export default function Reports() {
                   type="text" 
                   value={dailyClientName} 
                   onChange={e => setDailyClientName(e.target.value)} 
-                  placeholder="Ej. Juan Pérez" 
+                  placeholder="Ingresar Nombre"
                   required 
                 />
               </div>
@@ -2832,7 +2828,7 @@ export default function Reports() {
                   justifyContent: 'center',
                   boxShadow: '0 4px 12px rgba(37, 211, 102, 0.25)'
                 }}>
-                  <WhatsAppIcon size={20} />
+                  <WhatsAppIcon size={20} className="whatsapp-icon--white" />
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--text)' }}>
@@ -2945,7 +2941,7 @@ export default function Reports() {
                     boxShadow: '0 2px 8px rgba(37, 211, 102, 0.3)'
                   }}
                 >
-                  <Send size={15} />
+                  <WhatsAppIcon size={15} className="whatsapp-icon--white" />
                   <span>Abrir WhatsApp</span>
                 </button>
               </div>

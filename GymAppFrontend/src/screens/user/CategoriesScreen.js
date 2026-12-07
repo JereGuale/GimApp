@@ -18,8 +18,6 @@ const BASE_URL = API_URL.replace('/api', '');
 const PADDING = 16;
 const CARD_GAP = 12;
 
-const BUTTON_COLORS = ['#38BDF8', '#FBBF24', '#A78BFA', '#34D399', '#FB7185', '#818CF8'];
-
 const getCategoryImage = (name = '') => {
   const n = name.toLowerCase();
   if (n.includes('suplemento') || n.includes('proteína')) return 'https://images.unsplash.com/photo-1593095948071-474c5cc2989d?q=80&w=600&auto=format&fit=crop';
@@ -221,8 +219,7 @@ export default function CategoriesScreen() {
         Categorias de Productos
       </Text>
 
-      {categories.map((cat, index) => {
-        const btnColor = BUTTON_COLORS[index % BUTTON_COLORS.length];
+      {categories.map((cat) => {
         const bgImage = getCategoryImage(cat.name);
         const iconName = getCategoryIcon(cat.name);
 
@@ -260,7 +257,7 @@ export default function CategoriesScreen() {
               <View style={styles.categoryLeft}>
                 <Text style={styles.categoryName}>{cat.name}</Text>
                 <TouchableOpacity
-                  style={[styles.verProductosBtn, { backgroundColor: btnColor }]}
+                  style={[styles.verProductosBtn, { backgroundColor: theme.colors.orange }]}
                   onPress={() => loadCategoryProducts(cat)}
                 >
                   <Text style={styles.verProductosText}>Ver Productos</Text>

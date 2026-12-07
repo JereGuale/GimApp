@@ -24,7 +24,7 @@ class OrderController extends Controller
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.selected_option' => 'nullable|string',
-            'payment_method' => 'required|in:transfer,card',
+            'payment_method' => 'required|in:transfer',
             'notes' => 'nullable|string|max:500',
             'shipping_method' => 'nullable|string|in:local',
             'billing_name' => 'nullable|string|max:255',
@@ -247,7 +247,7 @@ class OrderController extends Controller
                 'user_id' => $order->user_id,
                 'type' => 'order_approved',
                 'title' => '¡Compra lista para retirar!',
-                'message' => "Tu compra por \${$order->total} está lista para retirarla en el local de Gigafit Gim.",
+                'message' => "Tu compra por \${$order->total} está lista para retirarla en el local de GIGAFIT GYM.",
                 'data' => [
                     'order_id' => $order->id,
                     'status' => 'approved',

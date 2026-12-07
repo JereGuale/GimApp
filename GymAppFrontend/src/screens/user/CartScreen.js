@@ -364,7 +364,10 @@ export default function CartScreen() {
               <Text style={[styles.viewCartText, { color: theme.colors.text }]}>Seguir Comprando</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.checkoutBtn} onPress={handleCheckout}>
+            <TouchableOpacity
+              style={[styles.checkoutBtn, { backgroundColor: theme.colors.orange, shadowColor: theme.colors.orange }]}
+              onPress={handleCheckout}
+            >
               <Text style={styles.checkoutText}>Finalizar Compra</Text>
             </TouchableOpacity>
           </View>
@@ -509,9 +512,9 @@ const styles = StyleSheet.create({
   viewCartText: { fontWeight: '700', fontSize: 14 },
 
   checkoutBtn: {
-    backgroundColor: '#10B981', // Neon green like the reference
+    backgroundColor: '#FB923C',
     paddingVertical: 14, borderRadius: 25, alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#10B981', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 4,
+    shadowColor: '#FB923C', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 4,
   },
-  checkoutText: { color: '#000000', fontSize: 15, fontWeight: '800' },
+  checkoutText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });

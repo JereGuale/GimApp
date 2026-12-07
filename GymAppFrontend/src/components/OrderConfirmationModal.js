@@ -30,7 +30,7 @@ export default function OrderConfirmationModal({
     onClose,
     onGoToOrders,
 }) {
-    const { isDark } = useTheme();
+    const { isDark, theme } = useTheme();
 
     const scaleAnim   = useRef(new Animated.Value(0.75)).current;
     const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -69,8 +69,8 @@ export default function OrderConfirmationModal({
     const border  = isDark ? "#1F2937" : "#E5E5E5";
     const textPri = isDark ? "#F1F5F9" : "#181818";
     const textSec = isDark ? "#6B7280" : "#6B6B6B";
-    const accent  = isDark ? "#FB923C" : "#000000"; // orange in dark, black in light
-    const accentFg = isDark ? "#000000" : "#FFFFFF";
+    const accent = theme.colors.orange;
+    const accentFg = "#FFFFFF";
 
     return (
         <Modal

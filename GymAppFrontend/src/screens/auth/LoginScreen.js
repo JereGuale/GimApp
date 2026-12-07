@@ -1,5 +1,5 @@
 
-import { View, Text, TouchableOpacity, StyleSheet, Image, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator, ScrollView } from 'react-native';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
@@ -11,6 +11,7 @@ export default function LoginScreen({ navigation }) {
   const { theme } = useTheme();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [keepLoggedIn, setKeepLoggedIn] = useState(true);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -95,15 +96,24 @@ export default function LoginScreen({ navigation }) {
       )}
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.content}
       >
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          showsVerticalScrollIndicator={false}
+        >
         <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           <View style={styles.logoHeader}>
-            <View style={styles.logoIconWrapper}>
-              <Ionicons name="barbell" size={32} color={theme.colors.orange} />
-            </View>
-            <Text style={[styles.logo, { color: theme.colors.text }]}>APP FITNESS</Text>
+            <Image
+              source={require('../../../assets/images/gigafit-gym-logo.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
+            <Text style={[styles.logo, { color: theme.colors.text }]}>GIGAFIT GYM</Text>
             <Text style={[styles.subtitle, { color: theme.colors.textSecondary || theme.colors.secondaryText }]}>Tu gimnasio en tu mano</Text>
           </View>
 
@@ -127,10 +137,19 @@ export default function LoginScreen({ navigation }) {
                 placeholder="Contraseña"
                 placeholderTextColor="#9CA3AF"
                 style={[styles.inputWithIcon, { color: theme.colors.text }]}
-                secureTextEntry
+                secureTextEntry={!showPassword}
                 value={password}
                 onChangeText={setPassword}
               />
+              <TouchableOpacity
+                onPress={() => setShowPassword(v => !v)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                style={{ paddingLeft: 8 }}
+              >
+                <Ionicons name={showPassword ? 'eye-outline' : 'eye-off-outline'} size={20} color="#9CA3AF" />
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -186,6 +205,7 @@ export default function LoginScreen({ navigation }) {
           </View>
 
         </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
@@ -230,7 +250,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  content: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  content: { flex: 1 },
+  scrollView: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
   card: {
     width: '100%',
     maxWidth: 380,
@@ -241,15 +268,7 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   logoHeader: { alignItems: 'center', marginBottom: 20 },
-  logoIconWrapper: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(46, 139, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8
-  },
+  logoImage: { width: 128, height: 120, marginBottom: 4 },
   logo: { color: '#FFFFFF', fontSize: 24, fontWeight: '800', letterSpacing: 0.8 },
   subtitle: { color: '#9CA3AF', fontSize: 13, marginTop: 4, fontWeight: '500' },
   inputGroup: { width: '100%', gap: 12, marginBottom: 18 },
@@ -291,8 +310,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.05)'
   },
   checkboxChecked: {
-    backgroundColor: '#2E8BFF',
-    borderColor: '#2E8BFF'
+    backgroundColor: '#FB923C',
+    borderColor: '#FB923C'
   },
   checkboxLabel: {
     color: '#9CA3AF',
@@ -300,7 +319,7 @@ const styles = StyleSheet.create({
   },
   btn: {
     width: '100%',
-    backgroundColor: '#2E8BFF',
+    backgroundColor: '#FB923C',
     paddingVertical: 14,
     borderRadius: 999,
     marginBottom: 14

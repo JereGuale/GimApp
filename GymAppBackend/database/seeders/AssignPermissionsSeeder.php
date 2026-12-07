@@ -16,32 +16,18 @@ class AssignPermissionsSeeder extends Seeder
     public function run(): void
     {
         // Get all roles
-        $superAdmin = Role::where('name', 'super_admin')->first();
         $admin = Role::where('name', 'admin')->first();
         $user = Role::where('name', 'user')->first();
 
-        if (!$superAdmin || !$admin || !$user) {
+        if (!$admin || !$user) {
             $this->command->error('❌ Roles no encontrados. Ejecuta RoleSeeder primero.');
             return;
         }
 
         // Get all permissions
         $allPermissions = Permission::all();
-
-        // Super Admin gets ALL permissions
-        $superAdmin->permissions()->sync($allPermissions->pluck('id'));
-        $this->command->info('✅ Super Admin: ' . $allPermissions->count() . ' permisos asignados');
-
-        // Admin gets most permissions except role management
-        $adminPermissions = Permission::whereNotIn('name', [
-            'roles.create',
-            'roles.edit',
-            'roles.delete',
-            'permissions.assign',
-        ])->get();
-
-        $admin->permissions()->sync($adminPermissions->pluck('id'));
-        $this->command->info('✅ Admin: ' . $adminPermissions->count() . ' permisos asignados');
+        $admin->permissions()->sync($allPermissions->pluck('id'));
+        $this->command->info('✅ Admin: ' . $allPermissions->count() . ' permisos asignados');
 
         // Regular User gets only view permissions for their own data
         $userPermissions = Permission::whereIn('name', [

@@ -109,8 +109,8 @@ export default function Users() {
     return colors[Math.abs(h) % colors.length];
   };
 
-  const getRoleLabel = (role) => ({ admin: 'Admin', super_admin: 'Super Admin', trainer: 'Entrenador', entrenador: 'Entrenador' }[role] || 'Cliente');
-  const getRoleClass = (role) => ({ admin: 'badge-role--admin', super_admin: 'badge-role--super_admin', trainer: 'badge-role--entrenador', entrenador: 'badge-role--entrenador' }[role] || 'badge-role--cliente');
+  const getRoleLabel = (role) => (['admin', 'super_admin'].includes(role) ? 'Administrador' : 'Cliente');
+  const getRoleClass = (role) => (['admin', 'super_admin'].includes(role) ? 'badge-role--admin' : 'badge-role--cliente');
 
   const isUserActive = (u) => u.is_active !== 0 && u.is_active !== false && (!u.suspended_until || new Date(u.suspended_until) <= new Date());
   const isUserTempSusp = (u) => u.suspended_until && new Date(u.suspended_until) > new Date();
@@ -170,7 +170,7 @@ export default function Users() {
 
       Promise.all([
         apiFetch(`/admin/orders?user_id=${u.id}`).catch(() => []),
-        apiFetch(`/trainer/subscriptions?user_id=${u.id}`).catch(() => [])
+        apiFetch(`/admin/subscriptions?user_id=${u.id}`).catch(() => [])
       ]).then(([ordersRes, subsRes]) => {
         const orders = Array.isArray(ordersRes) ? ordersRes : (ordersRes?.data || []);
         const subs = Array.isArray(subsRes) ? subsRes : (subsRes?.data || []);

@@ -2,6 +2,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from './api';
 import { Platform } from 'react-native';
+import * as ImageManipulator from 'expo-image-manipulator';
 
 // Helper para obtener el token
 const getToken = async () => {
@@ -62,12 +63,11 @@ export const SubscriptionAPI = {
     /**
      * Crear nueva suscripción
      */
-    async createSubscription(planId, paymentMethod, cardData = {}, billingData = null) {
+    async createSubscription(planId, paymentMethod = 'transfer', billingData = null) {
         try {
             console.log('[SubscriptionAPI] Creating subscription...', {
                 planId,
                 paymentMethod,
-                hasCardData: Object.keys(cardData).length > 0
             });
 
             const token = await getToken();
@@ -76,7 +76,6 @@ export const SubscriptionAPI = {
             const payload = {
                 subscription_plan_id: planId,
                 payment_method: paymentMethod,
-                ...cardData
             };
 
             if (billingData) {
@@ -119,7 +118,7 @@ export const SubscriptionAPI = {
     /**
      * Subir comprobante de pago
      */
-    async uploadReceipt(subscriptionId, imageUri) {
+    async uploadReceipt(subscriptionId, imageAsset) {
         try {
             const token = await getToken();
 
@@ -128,6 +127,11 @@ export const SubscriptionAPI = {
                     success: false,
                     error: 'No hay token de autenticación'
                 };
+            }
+
+            const imageUri = typeof imageAsset === 'string' ? imageAsset : imageAsset?.uri;
+            if (!imageUri) {
+                throw new Error('No se seleccionó una imagen');
             }
 
             console.log('Uploading receipt:', {
@@ -139,12 +143,10 @@ export const SubscriptionAPI = {
             // Crear FormData para subir imagen
             const formData = new FormData();
 
-            // Obtener tipo de archivo desde la URI (limpiar query params si existen)
-            const cleanUri = imageUri.split('?')[0];
-            const fileExtension = cleanUri.split('.').pop().toLowerCase() || 'jpg';
-            const mimeType = fileExtension === 'png' ? 'image/png' : 'image/jpeg';
-
             if (Platform.OS === 'web') {
+                const cleanUri = imageUri.split('?')[0];
+                const fileExtension = cleanUri.split('.').pop().toLowerCase() || 'jpg';
+                const mimeType = fileExtension === 'png' ? 'image/png' : 'image/jpeg';
                 // En web, convertimos la URI a Blob y luego a File
                 const res = await fetch(imageUri);
                 if (!res.ok) {
@@ -156,52 +158,79 @@ export const SubscriptionAPI = {
                     : blob;
                 formData.append('receipt', fileObj);
             } else {
-                if (!imageUri) {
-                    throw new Error('No se seleccionó una imagen');
-                }
+                const width = Number(imageAsset?.width);
+                const height = Number(imageAsset?.height);
+                const maxDimension = 1600;
+                const resize = width > 0 && height > 0
+                    ? (width >= height
+                        ? { width: Math.min(width, maxDimension) }
+                        : { height: Math.min(height, maxDimension) })
+                    : { width: maxDimension };
+                const optimizedImage = await ImageManipulator.manipulateAsync(
+                    imageUri,
+                    [{ resize }],
+                    { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG }
+                );
                 formData.append('receipt', {
-                    uri: imageUri,
-                    type: mimeType,
-                    name: `receipt_${Date.now()}.${fileExtension}`
+                    uri: optimizedImage.uri,
+                    type: 'image/jpeg',
+                    name: `receipt_${Date.now()}.jpg`
                 });
             }
 
             console.log('FormData prepared, making request to API...');
 
-            const response = await axios.post(
-                `${API_URL}/subscription/${subscriptionId}/upload-receipt`,
-                formData,
-                {
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Accept': 'application/json'
-                    },
-                    timeout: 30000 // 30 segundos
-                }
-            );
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 120000);
+            let response;
+            let responseData;
 
-            console.log('Upload successful:', response.data);
+            try {
+                response = await fetch(
+                    `${API_URL}/subscription/${subscriptionId}/upload-receipt`,
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Accept': 'application/json'
+                        },
+                        body: formData,
+                        signal: controller.signal,
+                    }
+                );
+                responseData = await response.json().catch(() => null);
+            } finally {
+                clearTimeout(timeoutId);
+            }
+
+            if (!response.ok) {
+                const message = responseData?.message
+                    || responseData?.errors?.receipt?.[0]
+                    || `Error HTTP ${response.status}`;
+                console.error('Receipt upload rejected:', {
+                    status: response.status,
+                    data: responseData
+                });
+                throw new Error(message);
+            }
+
+            console.log('Upload successful:', responseData);
 
             return {
                 success: true,
-                data: response.data.subscription,
-                message: response.data.message
+                data: responseData?.subscription,
+                message: responseData?.message
             };
         } catch (error) {
             console.error('Error uploading receipt:', {
-                message: error.message,
-                response: error.response?.data,
-                status: error.response?.status
+                message: error.message
             });
 
             return {
                 success: false,
-                error: error.response?.data?.message
-                    || error.response?.data?.errors?.receipt?.[0]
-                    || (error.response?.status >= 500
-                        ? 'El servidor no pudo procesar el comprobante. Intenta con una imagen JPG o PNG menor a 5 MB.'
-                        : null)
-                    || error.message
+                error: error.name === 'AbortError'
+                    ? 'La carga tardó demasiado. Verifica tu conexión e inténtalo nuevamente.'
+                    : error.message
                     || 'Error al subir comprobante'
             };
         }

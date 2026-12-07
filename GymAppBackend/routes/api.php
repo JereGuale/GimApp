@@ -13,17 +13,17 @@ use App\Http\Controllers\Api\BannerController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\SubscriptionPlanController;
-use App\Http\Controllers\Api\SuperAdminMetricsController;
-use App\Http\Controllers\Api\SuperAdminUserController;
-use App\Http\Controllers\Api\TrainerSubscriptionController;
+use App\Http\Controllers\Api\AdminMetricsController;
+use App\Http\Controllers\Api\AdminUserController;
+use App\Http\Controllers\Api\AdminSubscriptionController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\OrderController;
 
-Route::post('/login', [AuthController::class , 'login']);
+Route::post('/login', [AuthController::class, 'login']);
 
-Route::post('/register', [AuthController::class , 'register']);
+Route::post('/register', [AuthController::class, 'register']);
 Route::post('/register/request-code', [AuthController::class, 'requestRegistrationCode']);
 
 Route::post('/auth/google', [AuthController::class, 'googleAuth']);
@@ -33,11 +33,11 @@ Route::post('/password/verify-code', [PasswordResetController::class, 'verifyCod
 Route::post('/password/reset', [PasswordResetController::class, 'reset']);
 
 // Public catalog and banner routes (Guest access)
-Route::get('/categories', [CatalogController::class , 'categories']);
-Route::get('/categories/{id}/products', [CatalogController::class , 'categoryProducts']);
-Route::get('/subscription/plans', [CatalogController::class , 'subscriptionPlans']);
-Route::get('/banners/active', [BannerController::class , 'getActiveBanners']);
-Route::get('/offers/active', [OfferController::class , 'active']);
+Route::get('/categories', [CatalogController::class, 'categories']);
+Route::get('/categories/{id}/products', [CatalogController::class, 'categoryProducts']);
+Route::get('/subscription/plans', [CatalogController::class, 'subscriptionPlans']);
+Route::get('/banners/active', [BannerController::class, 'getActiveBanners']);
+Route::get('/offers/active', [OfferController::class, 'active']);
 
 // Endpoint público de salud / keepalive (ejecuta consulta real y actualiza expiraciones)
 Route::get('/ping', function () {
@@ -48,14 +48,14 @@ Route::get('/ping', function () {
             'status' => 'ok',
             'database' => 'connected',
             'expired_updated' => $updated,
-            'timestamp' => now()->toIso8601String()
+            'timestamp' => now()->toIso8601String(),
         ]);
     } catch (\Throwable $e) {
         return response()->json([
             'status' => 'error',
             'database' => 'failed',
             'message' => $e->getMessage(),
-            'timestamp' => now()->toIso8601String()
+            'timestamp' => now()->toIso8601String(),
         ], 500);
     }
 });
@@ -63,92 +63,93 @@ Route::get('/ping', function () {
 Route::get('/settings/public', [SettingController::class, 'indexPublic']);
 
 Route::middleware('auth:sanctum')->group(function () {
-    // Gestión de roles y usuarios (AdminPanelRoles)
-    Route::get('/admin/roles', [\App\Http\Controllers\AdminPanelRolesController::class , 'listRoles']);
-    Route::post('/admin/users/{user}/role', [\App\Http\Controllers\AdminPanelRolesController::class , 'changeUserRole']);
-    Route::get('/admin/roles/permissions', [\App\Http\Controllers\AdminPanelRolesController::class , 'rolesPermissionsMatrix']);
-    Route::get('/home', [HomeController::class , 'index']);
-    Route::get('/subscription/my', [SubscriptionController::class , 'my']);
-    Route::get('/subscription/history', [SubscriptionController::class , 'history']);
-    Route::post('/subscription/subscribe', [SubscriptionController::class , 'store']);
-    Route::post('/subscription/{id}/upload-receipt', [SubscriptionController::class , 'uploadReceipt']);
+    // Rutas del cliente autenticado (app móvil)
+    Route::get('/home', [HomeController::class, 'index']);
+    Route::get('/subscription/my', [SubscriptionController::class, 'my']);
+    Route::get('/subscription/history', [SubscriptionController::class, 'history']);
+    Route::post('/subscription/subscribe', [SubscriptionController::class, 'store']);
+    Route::post('/subscription/{id}/upload-receipt', [SubscriptionController::class, 'uploadReceipt']);
 
-    // Profile photo upload
-    Route::post('/profile/photo', [AuthController::class , 'uploadPhoto']);
-    Route::get('/profile', [AuthController::class , 'profile']);
-    Route::put('/profile', [AuthController::class , 'updateProfile']);
+    // Perfil de usuario
+    Route::post('/profile/photo', [AuthController::class, 'uploadPhoto']);
+    Route::get('/profile', [AuthController::class, 'profile']);
+    Route::put('/profile', [AuthController::class, 'updateProfile']);
     Route::put('/profile/password', [AuthController::class, 'changePassword']);
 
-    // Notifications
-    Route::get('/notifications', [NotificationController::class , 'index']);
-    Route::get('/notifications/unread-count', [NotificationController::class , 'unreadCount']);
-    Route::post('/notifications/{id}/read', [NotificationController::class , 'markAsRead']);
-    Route::post('/notifications/read-all', [NotificationController::class , 'markAllAsRead']);
-    Route::delete('/notifications/{id}', [NotificationController::class , 'destroy']);
+    // Notificaciones internas
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+    Route::delete('/notifications/{id}', [NotificationController::class, 'destroy']);
 
-    // Order routes (client)
-    Route::post('/orders', [OrderController::class , 'store']);
-    Route::post('/orders/{id}/upload-receipt', [OrderController::class , 'uploadReceipt']);
-    Route::get('/orders/my', [OrderController::class , 'myOrders']);
+    // Pedidos del cliente
+    Route::post('/orders', [OrderController::class, 'store']);
+    Route::post('/orders/{id}/upload-receipt', [OrderController::class, 'uploadReceipt']);
+    Route::get('/orders/my', [OrderController::class, 'myOrders']);
 
-    // Banner routes
-    Route::get('/admin/banners', [BannerController::class , 'getAllBanners']);
-    Route::post('/admin/banners', [BannerController::class , 'createBanner']);
-    Route::put('/admin/banners/{id}', [BannerController::class , 'updateBanner']);
-    Route::post('/admin/banners/{id}/image', [BannerController::class , 'uploadBannerImage']);
-    Route::delete('/admin/banners/{id}/image', [BannerController::class , 'deleteBannerImage']);
-    Route::delete('/admin/banners/{id}', [BannerController::class , 'deleteBanner']);
+    // Rutas exclusivas de administración (panel web protegido por AdminMiddleware)
+    Route::middleware('admin')->group(function () {
+        // Roles y matriz de permisos (solo admin y user)
+        Route::get('/admin/roles', [\App\Http\Controllers\AdminPanelRolesController::class, 'listRoles']);
+        Route::post('/admin/users/{user}/role', [\App\Http\Controllers\AdminPanelRolesController::class, 'changeUserRole']);
+        Route::get('/admin/roles/permissions', [\App\Http\Controllers\AdminPanelRolesController::class, 'rolesPermissionsMatrix']);
 
-    // Admin subscription management routes
-    Route::get('/trainer/subscriptions', [TrainerSubscriptionController::class , 'index']);
-    Route::get('/trainer/subscriptions/pending-count', [TrainerSubscriptionController::class , 'pendingCount']);
-    Route::post('/trainer/subscriptions/{id}/approve', [TrainerSubscriptionController::class , 'approve']);
-    Route::post('/trainer/subscriptions/{id}/reject', [TrainerSubscriptionController::class , 'reject']);
-    Route::post('/trainer/subscriptions/{id}/renew', [TrainerSubscriptionController::class , 'renew']);
-    Route::delete('/trainer/subscriptions/{id}', [TrainerSubscriptionController::class , 'destroy']);
-    Route::post('/trainer/subscriptions/create', [TrainerSubscriptionController::class , 'create']);
-    Route::post('/trainer/subscriptions/{id}/phone', [TrainerSubscriptionController::class , 'updatePhone']);
-    Route::post('/trainer/subscriptions/{id}/notes', [TrainerSubscriptionController::class , 'updateNotes']);
-    Route::post('/trainer/subscriptions/{id}/client-details', [TrainerSubscriptionController::class , 'updateClientDetails']);
+        // Banners
+        Route::get('/admin/banners', [BannerController::class, 'getAllBanners']);
+        Route::post('/admin/banners', [BannerController::class, 'createBanner']);
+        Route::put('/admin/banners/{id}', [BannerController::class, 'updateBanner']);
+        Route::post('/admin/banners/{id}/image', [BannerController::class, 'uploadBannerImage']);
+        Route::delete('/admin/banners/{id}/image', [BannerController::class, 'deleteBannerImage']);
+        Route::delete('/admin/banners/{id}', [BannerController::class, 'deleteBanner']);
 
-    // User management (accessible by admin role without requiring Spatie super_admin)
-    Route::get('/admin/users', [SuperAdminUserController::class , 'index']);
-    Route::get('/admin/users/list', [SuperAdminUserController::class , 'index']);
-    Route::put('/admin/users/{id}/manage', [SuperAdminUserController::class , 'update']);
+        // Gestión administrativa de suscripciones
+        Route::get('/admin/subscriptions', [AdminSubscriptionController::class, 'index']);
+        Route::get('/admin/subscriptions/pending-count', [AdminSubscriptionController::class, 'pendingCount']);
+        Route::post('/admin/subscriptions/{id}/approve', [AdminSubscriptionController::class, 'approve']);
+        Route::post('/admin/subscriptions/{id}/reject', [AdminSubscriptionController::class, 'reject']);
+        Route::post('/admin/subscriptions/{id}/renew', [AdminSubscriptionController::class, 'renew']);
+        Route::delete('/admin/subscriptions/{id}', [AdminSubscriptionController::class, 'destroy']);
+        Route::post('/admin/subscriptions/create', [AdminSubscriptionController::class, 'create']);
+        Route::post('/admin/subscriptions/{id}/phone', [AdminSubscriptionController::class, 'updatePhone']);
+        Route::post('/admin/subscriptions/{id}/notes', [AdminSubscriptionController::class, 'updateNotes']);
+        Route::post('/admin/subscriptions/{id}/client-details', [AdminSubscriptionController::class, 'updateClientDetails']);
 
-    // Admin routes - In development mode, all authenticated users can access these
-    Route::apiResource('admin/categories', CategoryController::class);
-    Route::apiResource('admin/products', ProductController::class);
-    Route::apiResource('admin/subscription-plans', SubscriptionPlanController::class);
-    Route::apiResource('admin/promotions', PromotionController::class);
+        // Gestión de usuarios
+        Route::get('/admin/users', [AdminUserController::class, 'index']);
+        Route::get('/admin/users/list', [AdminUserController::class, 'index']);
+        Route::put('/admin/users/{id}/manage', [AdminUserController::class, 'update']);
+        Route::put('/admin/users/{id}', [AdminUserController::class, 'update']);
+        Route::post('/admin/users/{id}/cancel-subscription', [AdminUserController::class, 'cancelSubscription']);
 
-    // Admin Reports
-    Route::prefix('admin/reports')->group(function () {
-            Route::get('/dashboard', [ReportController::class , 'dashboard']);
-            Route::get('/daily', [ReportController::class , 'daily']);
-            Route::post('/daily', [ReportController::class , 'storeDaily']);
-            Route::delete('/daily/{id}', [ReportController::class , 'deleteDaily']);
-            Route::get('/monthly', [ReportController::class , 'monthly']);
-        }
-        );
+        // Catálogo, planes, promociones y configuración
+        Route::apiResource('admin/categories', CategoryController::class);
+        Route::apiResource('admin/products', ProductController::class);
+        Route::apiResource('admin/subscription-plans', SubscriptionPlanController::class);
+        Route::apiResource('admin/promotions', PromotionController::class);
+        Route::apiResource('admin/locations', LocationController::class);
+        Route::apiResource('admin/offers', OfferController::class);
 
-        // Admin Orders
-        Route::get('/admin/orders', [OrderController::class , 'index']);
-        Route::get('/admin/orders/pending-count', [OrderController::class , 'pendingCount']);
-        Route::post('/admin/orders/{id}/approve', [OrderController::class , 'approve']);
-        Route::post('/admin/orders/{id}/reject', [OrderController::class , 'reject']);
-        Route::post('/admin/orders/{id}/status', [OrderController::class , 'updateStatus']);
-        Route::delete('/admin/orders/{id}', [OrderController::class , 'destroy']);
+        // Reportes
+        Route::prefix('admin/reports')->group(function () {
+            Route::get('/dashboard', [ReportController::class, 'dashboard']);
+            Route::get('/daily', [ReportController::class, 'daily']);
+            Route::post('/daily', [ReportController::class, 'storeDaily']);
+            Route::delete('/daily/{id}', [ReportController::class, 'deleteDaily']);
+            Route::get('/monthly', [ReportController::class, 'monthly']);
+        });
 
-        Route::get('/admin/metrics', [SuperAdminMetricsController::class , 'index']);
+        // Pedidos (administración)
+        Route::get('/admin/orders', [OrderController::class, 'index']);
+        Route::get('/admin/orders/pending-count', [OrderController::class, 'pendingCount']);
+        Route::post('/admin/orders/{id}/approve', [OrderController::class, 'approve']);
+        Route::post('/admin/orders/{id}/reject', [OrderController::class, 'reject']);
+        Route::post('/admin/orders/{id}/status', [OrderController::class, 'updateStatus']);
+        Route::delete('/admin/orders/{id}', [OrderController::class, 'destroy']);
 
-        Route::middleware('super_admin')->group(function () {
-            Route::put('/admin/users/{id}', [SuperAdminUserController::class , 'update']);
-            Route::post('/admin/users/{id}/cancel-subscription', [SuperAdminUserController::class , 'cancelSubscription']);
-            Route::apiResource('admin/locations', LocationController::class);
-            Route::apiResource('admin/offers', OfferController::class);
-            Route::get('/admin/settings', [SettingController::class , 'index']);
-            Route::post('/admin/settings', [SettingController::class , 'upsert']);
-        }
-        );
+        // Métricas y ajustes
+        Route::get('/admin/metrics', [AdminMetricsController::class, 'index']);
+        Route::get('/admin/settings', [SettingController::class, 'index']);
+        Route::post('/admin/settings', [SettingController::class, 'upsert']);
     });
+});

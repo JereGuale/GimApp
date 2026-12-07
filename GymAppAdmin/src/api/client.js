@@ -173,7 +173,7 @@ function _revalidate(path, options) {
 // ── Cache bust on mutations ───────────────────────────────────────────────────
 function _bustRelated(path) {
   if (path.includes('subscription')) {
-    clearApiCache('/trainer/subscriptions');
+    clearApiCache('/admin/subscriptions');
     clearApiCache('/admin/reports');
   } else if (path.includes('order'))   clearApiCache('/admin/orders');
   else if (path.includes('product'))   clearApiCache('/admin/products');

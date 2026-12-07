@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch, prefetchEndpoints } from '../api/client';
-import { Dumbbell, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff } from 'lucide-react';
 import './Login.css';
 
 export default function Login() {
@@ -23,7 +23,7 @@ export default function Login() {
         body: JSON.stringify({ email, password }),
       });
       const { user, token } = data;
-      const allowed = ['admin', 'super_admin'];
+      const allowed = ['admin', 'super_admin']; // solo rol administrativo (super_admin compat heredada)
       if (!allowed.includes(user?.role)) {
         setError('No tienes permisos de administrador');
         setLoading(false);
@@ -35,7 +35,7 @@ export default function Login() {
       prefetchEndpoints([
         '/admin/metrics',
         '/admin/users?all=true',
-        '/trainer/subscriptions',
+        '/admin/subscriptions',
         '/admin/orders',
         '/admin/categories',
         '/admin/products',
@@ -62,9 +62,8 @@ export default function Login() {
       <div className="login-card">
         <div className="login-logo">
           <span className="login-logo-icon">
-            <Dumbbell size={40} />
+            <img src="/gigafit-gym-logo.png" alt="Logo de GIGAFIT GYM" className="login-logo-image" />
           </span>
-          <h1 className="login-brand">GigaFit Gim</h1>
           <p className="login-subtitle">Panel de Administración</p>
         </div>
 

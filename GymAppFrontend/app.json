@@ -1,8 +1,17 @@
 {
   "expo": {
-    "name": "GymApp",
+    "name": "GigaFit Gym",
     "slug": "gymapp",
     "scheme": "gymapp",
+    "icon": "./assets/images/gigafit-gym-icon.png",
+    "android": {
+      "package": "com.jereguale.gigafitgym",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/gigafit-gym-icon-foreground.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "backgroundColor": "#FFFFFF"
+    },
     "extra": {
       "DEV_BACKEND_IP": "127.0.0.1"
     },
@@ -11,7 +20,20 @@
       "bundler": "metro"
     },
     "plugins": [
-      "expo-web-browser"
-    ]
+      "expo-web-browser",
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/gigafit-gym-splash-icon.png",
+          "imageWidth": 288,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ]
+    ],
+    "androidStatusBar": {
+      "backgroundColor": "#0B0F14"
+    }
   }
 }

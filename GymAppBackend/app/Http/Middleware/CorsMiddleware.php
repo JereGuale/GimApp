@@ -22,7 +22,7 @@ class CorsMiddleware
             $res = response('', 200);
             $res->headers->set('Access-Control-Allow-Origin', $allowOrigin);
             $res->headers->set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
-            $res->headers->set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With, Origin, X-CSRF-TOKEN');
+            $res->headers->set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, Cache-Control, X-Requested-With, Origin, X-CSRF-TOKEN');
             if ($origin) {
                 $res->headers->set('Access-Control-Allow-Credentials', 'true');
             }
@@ -33,7 +33,7 @@ class CorsMiddleware
 
         $response->headers->set('Access-Control-Allow-Origin', $allowOrigin);
         $response->headers->set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
-        $response->headers->set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With, Origin, X-CSRF-TOKEN');
+        $response->headers->set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, Cache-Control, X-Requested-With, Origin, X-CSRF-TOKEN');
         if ($origin) {
             $response->headers->set('Access-Control-Allow-Credentials', 'true');
         }

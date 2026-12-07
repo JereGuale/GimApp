@@ -37,7 +37,7 @@ export default function SubscriptionScreen() {
   const { theme } = useTheme();
   const { isSmallScreen } = useResponsive();
   const navigation = useNavigation();
-  const { user, updateUser } = useAuth();
+  const { user, token, updateUser } = useAuth();
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -65,12 +65,12 @@ export default function SubscriptionScreen() {
 
   useEffect(() => {
     fetchPlans();
-    if (user) {
+    if (user && token) {
       fetchExistingSubscription();
     } else {
       setLoadingSub(false);
     }
-  }, [user]);
+  }, [user, token]);
 
   const fetchExistingSubscription = async () => {
     // 1. Hidratación instantánea desde caché (0ms)
@@ -101,6 +101,18 @@ export default function SubscriptionScreen() {
       setShowPlans(false);
     }
     setLoadingSub(false);
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        fetchPlans(),
+        user && token ? fetchExistingSubscription() : Promise.resolve(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   useEffect(() => {
@@ -250,7 +262,7 @@ export default function SubscriptionScreen() {
 
         if (!createResult.success) {
           showAlert('Error', createResult.error || 'No se pudo crear la suscripción');
-          return;
+          return false;
         }
         subscriptionId = createResult.data.id;
         console.log('[ReceiptUpload] Created new subscription:', subscriptionId);
@@ -274,12 +286,15 @@ export default function SubscriptionScreen() {
         setSelectedPlan(null);
         fetchExistingSubscription();
         setConfirmModalVisible(true);
+        return true;
       } else {
         showAlert('Error', uploadResult.error || 'No se pudo subir el comprobante');
+        return false;
       }
     } catch (error) {
       console.error('[ReceiptUpload] Unexpected error:', error);
       showAlert('Error', 'Ocurrió un error al subir el comprobante');
+      return false;
     }
   };
 
@@ -390,7 +405,7 @@ export default function SubscriptionScreen() {
           <View style={styles.existingSubDetail}>
             <Ionicons name="cash-outline" size={16} color={theme.colors.textSecondary} />
             <Text style={[styles.existingSubDetailText, { color: theme.colors.textSecondary }]}>
-              Precio: ${existingSub.price ? Number(existingSub.price).toFixed(2) : '—'} | Método: {existingSub.payment_method === 'transfer' ? 'Transferencia' : existingSub.payment_method === 'card' ? 'Tarjeta' : existingSub.payment_method}
+              Precio: ${existingSub.price ? Number(existingSub.price).toFixed(2) : '—'} | Método: {existingSub.payment_method === 'transfer' ? 'Transferencia' : existingSub.payment_method === 'manual' ? 'Manual (Efectivo)' : (existingSub.payment_method || 'Transferencia')}
             </Text>
           </View>
 
@@ -402,9 +417,9 @@ export default function SubscriptionScreen() {
               }}
               activeOpacity={0.8}
             >
-              <Ionicons name="document-attach-outline" size={17} color="#10B981" />
+              <Ionicons name="document-attach-outline" size={17} color={theme.colors.orange} />
               <Text style={styles.receiptButtonText}>Ver comprobante enviado</Text>
-              <Ionicons name="chevron-forward" size={15} color="#10B981" />
+              <Ionicons name="chevron-forward" size={15} color={theme.colors.orange} />
             </TouchableOpacity>
           )}
 
@@ -458,7 +473,7 @@ export default function SubscriptionScreen() {
   const bentoBg = theme.isDark ? '#111827' : '#F9FAFB';
 
   const { width: SCREEN_WIDTH } = Dimensions.get('window');
-  const CARD_WIDTH_MOBILE = SCREEN_WIDTH * 0.88;
+  const CARD_WIDTH_MOBILE = SCREEN_WIDTH - 40;
   const CARD_WIDTH_DESKTOP = 380;
 
   return (
@@ -475,10 +490,18 @@ export default function SubscriptionScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            colors={[theme.colors.orange]}
+            tintColor={theme.colors.orange}
+          />
+        }
       >
         {/* Hero Section */}
         <View style={styles.heroSection}>
-          <Text style={[styles.heroTitle, { color: textMain }]}>
+          <Text style={[styles.heroTitle, isSmallScreen && styles.heroTitleMobile, { color: textMain }]}>
             Elige tu nivel de entrenamiento
           </Text>
           <Text style={[styles.heroSubtitle, { color: textMuted }]}>
@@ -523,18 +546,16 @@ export default function SubscriptionScreen() {
               >
                 {mappedPlans.map((plan) => {
                 const cardColor = plan.accentColor;
-                const buttonColor = existingSub
-                  ? '#9CA3AF'
-                  : cardColor;
+                const buttonColor = existingSub ? (theme.isDark ? '#4B5563' : '#9CA3AF') : cardColor;
                 const buttonTextColor = '#FFFFFF';
+                const dimmed = existingSub ? { opacity: 0.55 } : null;
 
                 const cardContent = (
                   <View style={[
                     styles.planCardInner,
                     { backgroundColor: cardBg },
-                    existingSub && { opacity: 0.6 }
                   ]}>
-                    <View style={styles.planHeader}>
+                    <View style={[styles.planHeader, dimmed]}>
                       <Text style={[styles.planName, { color: textMain }]}>
                         {plan.displayName}
                       </Text>
@@ -543,14 +564,14 @@ export default function SubscriptionScreen() {
                       </Text>
                     </View>
 
-                    <View style={styles.priceContainer}>
+                    <View style={[styles.priceContainer, dimmed]}>
                       <Text style={[styles.priceBig, { color: textMain }]}>
                         ${plan.displayPrice}
                       </Text>
                       <Text style={[styles.priceSmall, { color: textMuted }]}>/mes</Text>
                     </View>
 
-                    <View style={styles.features}>
+                    <View style={[styles.features, dimmed]}>
                       {plan.features.map((feature, index) => {
                         return (
                           <View key={index} style={styles.featureRow}>
@@ -571,7 +592,7 @@ export default function SubscriptionScreen() {
                     </View>
 
                     <TouchableOpacity
-                      style={[styles.planButton, { backgroundColor: buttonColor }]}
+                      style={[styles.planButton, { backgroundColor: buttonColor }, !!existingSub && styles.planButtonDisabled]}
                       onPress={() => handlePlanPress(plan)}
                       activeOpacity={existingSub ? 1 : 0.8}
                       disabled={!!existingSub}
@@ -588,7 +609,7 @@ export default function SubscriptionScreen() {
                     key={plan.id}
                     style={[
                       styles.cardOuter,
-                      { borderColor: cardColor, borderWidth: 3 },
+                      { backgroundColor: cardBg, borderColor: cardColor, borderWidth: 3 },
                       isSmallScreen ? { width: CARD_WIDTH_MOBILE } : { width: CARD_WIDTH_DESKTOP, marginHorizontal: 12 }
                     ]}
                   >
@@ -725,6 +746,9 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     fontFamily: Platform.OS === 'web' ? 'Plus Jakarta Sans, sans-serif' : undefined,
   },
+  heroTitleMobile: {
+    fontSize: 26,
+  },
   heroSubtitle: {
     fontSize: 15,
     textAlign: 'center',
@@ -755,9 +779,10 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   planCardInner: {
-    borderRadius: 26,
-    paddingHorizontal: 32,
-    paddingVertical: 40,
+    borderRadius: 24,
+    paddingHorizontal: 28,
+    paddingTop: 36,
+    paddingBottom: 32,
     height: 560,
     justifyContent: 'space-between',
     position: 'relative',
@@ -816,11 +841,17 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 1,
+  },
+  planButtonDisabled: {
+    elevation: 0,
+    shadowOpacity: 0,
+    shadowRadius: 0,
   },
   planButtonText: {
     color: '#FFFFFF',
@@ -967,7 +998,7 @@ const styles = StyleSheet.create({
   },
   receiptButtonText: {
     flex: 1,
-    color: '#10B981',
+    color: '#FB923C',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1021,6 +1052,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 11,
     marginTop: 18,
+    marginBottom: 24,
   },
   viewPlansButtonText: {
     color: '#FFFFFF',

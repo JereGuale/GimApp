@@ -55,14 +55,14 @@ export default function PaymentMethodModal({ visible, onClose, onSelectMethod, p
                           styles.methodCard, 
                           { 
                             backgroundColor: theme.colors.card, 
-                            borderColor: '#EA580C', 
+                            borderColor: theme.colors.orange,
                             borderWidth: 1.5 
                           }
                         ]}
                         onPress={() => handleSelect('transfer')}
                     >
-                        <View style={[styles.methodIconContainer, { backgroundColor: 'rgba(234, 88, 12, 0.15)' }]}>
-                            <Ionicons name="business-outline" size={26} color="#EA580C" />
+                        <View style={[styles.methodIconContainer, { backgroundColor: 'rgba(251, 146, 60, 0.15)' }]}>
+                            <Ionicons name="business-outline" size={26} color={theme.colors.orange} />
                         </View>
                         <View style={styles.methodInfo}>
                             <Text style={[styles.methodTitle, { color: theme.colors.text }]}>
@@ -76,7 +76,7 @@ export default function PaymentMethodModal({ visible, onClose, onSelectMethod, p
                                 <Text style={[styles.badgeText, { color: '#CA8A04' }]}>Requiere aprobación</Text>
                             </View>
                         </View>
-                        <Ionicons name="chevron-forward" size={20} color="#EA580C" />
+                        <Ionicons name="chevron-forward" size={20} color={theme.colors.orange} />
                     </TouchableOpacity>
 
                     <TouchableOpacity

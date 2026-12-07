@@ -159,7 +159,7 @@ export default function BillingModal({ visible, onClose, onConfirm, initialData 
   const textPri = isDark ? '#F1F5F9' : '#181818';
   const textSec = isDark ? '#6B7280' : '#6B6B6B';
   const divider = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
-  const accent  = isDark ? '#FB923C' : '#000000';
+  const accent  = theme.colors.orange;
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>

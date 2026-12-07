@@ -35,21 +35,21 @@ class DebugAuth extends Command
 
         $this->info('--- Has Role Check ---');
         try {
-            $isSuperAdmin = $user->hasRole('super_admin');
-            $this->info("hasRole('super_admin'): " . ($isSuperAdmin ? 'YES' : 'NO'));
+            $isAdmin = $user->isAdmin();
+            $this->info("isAdmin(): " . ($isAdmin ? 'YES' : 'NO'));
         }
         catch (\Exception $e) {
             $this->error("Error checking role: " . $e->getMessage());
         }
 
-        $this->info('--- Permissions of super_admin role ---');
-        $saRole = Role::where('name', 'super_admin')->where('guard_name', 'sanctum')->first();
-        if ($saRole) {
-            $perms = $saRole->permissions()->count();
-            $this->info("Super Admin (sanctum) has {$perms} permissions.");
+        $this->info('--- Permissions of admin role ---');
+        $adminRole = Role::where('name', 'admin')->where('guard_name', 'sanctum')->first();
+        if ($adminRole) {
+            $perms = $adminRole->permissions()->count();
+            $this->info("Admin (sanctum) has {$perms} permissions.");
         }
         else {
-            $this->error('Role super_admin (sanctum) NOT FOUND');
+            $this->error('Role admin (sanctum) NOT FOUND');
         }
 
         $this->info('--- Token Generation ---');

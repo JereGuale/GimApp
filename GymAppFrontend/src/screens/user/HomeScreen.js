@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Platform,
   Linking,
+  RefreshControl,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,8 +43,6 @@ export default function HomeScreen() {
   const productCardWidth = isDesktop
     ? Math.min((innerWidth - productGap * 5) / 4, 285)
     : (winWidth - 44) / 2; // Exact 2-column layout width
-  const productImageHeight = productCardWidth * 1.1;
-
   const fallbackBanners = [
     {
       id: 'fallback-1',
@@ -56,7 +55,7 @@ export default function HomeScreen() {
     },
     {
       id: 'fallback-2',
-      title: 'Plan Student',
+      title: ' Plan Estudiantil',
       description: '¡Acceso ilimitado a todas las áreas!',
       price: 20.00,
       image_url: 'https://images.unsplash.com/photo-1571902943202-507ec2618e8f?q=60&w=800&auto=format&fit=crop',
@@ -96,7 +95,7 @@ export default function HomeScreen() {
     return Array.isArray(cachedCats) ? cachedCats : [];
   });
   const [gymLocation, setGymLocation] = useState({
-    name: 'Gigafit Gim',
+    name: 'GIGAFIT GYM',
     address: 'Calle J-1 y Calle 31, Costa Azul, Manta, Ecuador',
     description: 'Fácil acceso, estacionamiento cercano y una zona segura para que entrenar sea parte natural de tu rutina.',
     maps_url: 'https://maps.google.com/?q=-0.967601,-80.678922'
@@ -106,6 +105,22 @@ export default function HomeScreen() {
     return !Array.isArray(cachedCats) || cachedCats.length === 0;
   });
   const [searchText, setSearchText] = useState('');
+
+  // ── Pull-to-refresh ──
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    setRefreshKey((k) => k + 1);
+  }, []);
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      colors={['#FF6A1A']}
+      tintColor="#FF6A1A"
+    />
+  );
 
   // ── Catalog Integrated Filter States ──
   const [showFullCatalog, setShowFullCatalog] = useState(false);
@@ -234,7 +249,7 @@ export default function HomeScreen() {
           const loc = Array.isArray(data) ? data.find(s => s.key === 'gym_location') : null;
           if (loc && loc.value && isMounted) {
             const newLoc = {
-              name: loc.value.name || 'Gigafit Gim',
+              name: loc.value.name || 'GIGAFIT GYM',
               address: loc.value.address || 'Calle J-1 y Calle 31, Costa Azul, Manta, Ecuador',
               description: loc.value.description || 'Fácil acceso, estacionamiento cercano y una zona segura para que entrenar sea parte natural de tu rutina.',
               maps_url: loc.value.maps_url || 'https://maps.google.com/?q=-0.967601,-80.678922'
@@ -251,10 +266,12 @@ export default function HomeScreen() {
       await Promise.allSettled([fetchBanners(), fetchCategories(), fetchLocation()]);
     };
 
-    syncNetworkData();
+    syncNetworkData().finally(() => {
+      if (isMounted) setRefreshing(false);
+    });
 
     return () => { isMounted = false; };
-  }, [token]);
+  }, [token, refreshKey]);
 
   // Auto-scroll banners
   useEffect(() => {
@@ -321,35 +338,43 @@ export default function HomeScreen() {
   }
 
   // Render Banner Slide
-  const renderBannerItem = ({ item }) => (
-    <View style={[styles.bannerSlide, { width: bannerWidth, height: bannerHeight }]}>
-      <Image
-        source={{ uri: item.image_url || 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=60&w=800&auto=format&fit=crop' }}
-        style={styles.bannerImage}
-        contentFit="cover"
-        transition={150}
-        priority="high"
-        cachePolicy="memory-disk"
-      />
-      <LinearGradient
-        colors={['rgba(0,0,0,0.2)', 'rgba(0,0,0,0.65)']}
-        style={StyleSheet.absoluteFillObject}
-      />
-      <View style={styles.bannerContent}>
-        {item.title ? <Text style={styles.bannerTitle} numberOfLines={2}>{item.title}</Text> : null}
-        {item.price ? <Text style={styles.bannerPrice}>${Number(item.price).toFixed(2)}</Text> : null}
-        {item.description ? <Text style={styles.bannerDescription} numberOfLines={2}>{item.description}</Text> : null}
-        {item.button_text ? (
-          <TouchableOpacity style={styles.bannerButton} onPress={() => handleBannerPress(item)} activeOpacity={0.8}>
-            <Text style={styles.bannerButtonText}>{item.button_text}</Text>
-          </TouchableOpacity>
-        ) : null}
+  const renderBannerItem = ({ item }) => {
+    const bannerTitle = item.title?.trim().toLowerCase() === 'plan student'
+      ? 'Plan Estudiantil'
+      : item.title;
+
+    return (
+      <View style={[styles.bannerSlide, { width: bannerWidth, height: bannerHeight }]}>
+        <Image
+          source={{ uri: item.image_url || 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=60&w=800&auto=format&fit=crop' }}
+          style={styles.bannerImage}
+          contentFit="cover"
+          transition={150}
+          priority="high"
+          cachePolicy="memory-disk"
+        />
+        <LinearGradient
+          colors={['rgba(0,0,0,0.2)', 'rgba(0,0,0,0.65)']}
+          style={StyleSheet.absoluteFillObject}
+        />
+        <View style={styles.bannerContent}>
+          {bannerTitle ? <Text style={styles.bannerTitle} numberOfLines={2}>{bannerTitle}</Text> : null}
+          {item.price ? <Text style={styles.bannerPrice}>${Number(item.price).toFixed(2)}</Text> : null}
+          {item.description ? <Text style={styles.bannerDescription} numberOfLines={2}>{item.description}</Text> : null}
+          {item.button_text ? (
+            <TouchableOpacity style={styles.bannerButton} onPress={() => handleBannerPress(item)} activeOpacity={0.8}>
+              <Text style={styles.bannerButtonText}>{item.button_text}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   // Render Product Card
-  const renderProductCard = ({ item: product, index }) => {
+  const renderProductCard = ({ item: product, index, isFeatured = false }) => {
+    const cardWidth = isFeatured ? productCardWidth * 0.94 : productCardWidth;
+    const imageHeight = cardWidth * 1.1;
     const imageRaw = product.images && product.images.length > 0 ? product.images[0] : product.image;
 
     let imageUri = null;
@@ -370,7 +395,7 @@ export default function HomeScreen() {
         style={[
           styles.productCard,
           {
-            width: productCardWidth,
+            width: cardWidth,
             backgroundColor: theme.colors.surface,
             position: 'relative',
             marginBottom: 12
@@ -385,7 +410,7 @@ export default function HomeScreen() {
           <View style={styles.productImageContainer}>
             <Image
               source={{ uri: imageUri }}
-              style={[styles.productImage, { height: productImageHeight }]}
+              style={[styles.productImage, { height: imageHeight }]}
               contentFit="cover"
               transition={300}
               cachePolicy="memory-disk"
@@ -481,7 +506,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false} refreshControl={refreshControl}>
 
           {isDesktop ? (
             /* ── WEB SPLIT GRID LAYOUT ── */
@@ -524,7 +549,7 @@ export default function HomeScreen() {
                       <Ionicons
                         name={selectedCategories.includes(cat.id) ? "checkbox" : "square-outline"}
                         size={18}
-                        color={selectedCategories.includes(cat.id) ? '#FF6A1A' : theme.colors.text}
+                        color={selectedCategories.includes(cat.id) ? theme.colors.orange : theme.colors.text}
                       />
                       <Text style={{ fontSize: 13, color: theme.colors.textSecondary }}>{cat.name}</Text>
                     </TouchableOpacity>
@@ -543,13 +568,13 @@ export default function HomeScreen() {
 
                   {/* Sorting pills */}
                   <View style={{ flexDirection: 'row', gap: 6 }}>
-                    <TouchableOpacity onPress={() => setSortBy('default')} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: sortBy === 'default' ? '#FF6A1A' : theme.colors.surface }}>
+                    <TouchableOpacity onPress={() => setSortBy('default')} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: sortBy === 'default' ? theme.colors.orange : theme.colors.surface }}>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: sortBy === 'default' ? '#FFF' : theme.colors.text }}>Defecto</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setSortBy('price_asc')} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: sortBy === 'price_asc' ? '#FF6A1A' : theme.colors.surface }}>
+                    <TouchableOpacity onPress={() => setSortBy('price_asc')} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: sortBy === 'price_asc' ? theme.colors.orange : theme.colors.surface }}>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: sortBy === 'price_asc' ? '#FFF' : theme.colors.text }}>Precio ↑</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setSortBy('price_desc')} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: sortBy === 'price_desc' ? '#FF6A1A' : theme.colors.surface }}>
+                    <TouchableOpacity onPress={() => setSortBy('price_desc')} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: sortBy === 'price_desc' ? theme.colors.orange : theme.colors.surface }}>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: sortBy === 'price_desc' ? '#FFF' : theme.colors.text }}>Precio ↓</Text>
                     </TouchableOpacity>
                   </View>
@@ -591,7 +616,7 @@ export default function HomeScreen() {
                       paddingHorizontal: 12,
                       paddingVertical: 6,
                       borderRadius: 14,
-                      backgroundColor: filterDrawerOpen ? '#FF6A1A' : theme.colors.surface,
+                      backgroundColor: filterDrawerOpen ? theme.colors.orange : theme.colors.surface,
                       borderWidth: 1,
                       borderColor: theme.colors.border
                     }}
@@ -610,7 +635,7 @@ export default function HomeScreen() {
                       paddingHorizontal: 12,
                       paddingVertical: 6,
                       borderRadius: 14,
-                      backgroundColor: sortBy !== 'default' ? '#FF6A1A' : theme.colors.surface,
+                      backgroundColor: sortBy !== 'default' ? theme.colors.orange : theme.colors.surface,
                       borderWidth: 1,
                       borderColor: theme.colors.border
                     }}
@@ -657,7 +682,7 @@ export default function HomeScreen() {
                         <Ionicons
                           name={selectedCategories.includes(cat.id) ? "checkbox" : "square-outline"}
                           size={18}
-                          color={selectedCategories.includes(cat.id) ? '#FF6A1A' : theme.colors.text}
+                          color={selectedCategories.includes(cat.id) ? theme.colors.orange : theme.colors.text}
                         />
                         <Text style={{ fontSize: 13, color: theme.colors.textSecondary }}>{cat.name}</Text>
                       </TouchableOpacity>
@@ -692,6 +717,7 @@ export default function HomeScreen() {
       style={[styles.container, { backgroundColor: theme.colors.background }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
+      refreshControl={refreshControl}
     >
       {/* Search Bar */}
       <View style={[styles.searchWrapper, { paddingHorizontal: contentPadding }]}>
@@ -761,7 +787,7 @@ export default function HomeScreen() {
 
       {/* Featured Products */}
       <View style={[styles.featuredProductsHeader, { paddingHorizontal: contentPadding }]}>
-        <Text style={[styles.featuredProductsSubtitle, { color: '#FF6A1A' }]}>
+        <Text style={[styles.featuredProductsSubtitle, { color: theme.colors.orange }]}>
           LO MEJOR PARA TI
         </Text>
         <Text style={[styles.featuredProductsTitle, { color: theme.colors.text }]}>
@@ -782,7 +808,7 @@ export default function HomeScreen() {
             gap: isDesktop ? 16 : 12
           }}>
             {filteredProducts.slice(0, isDesktop ? 8 : 4).map((product, index) =>
-              renderProductCard({ item: product, index })
+              renderProductCard({ item: product, index, isFeatured: true })
             )}
           </View>
 
@@ -790,7 +816,7 @@ export default function HomeScreen() {
             <TouchableOpacity
               onPress={() => setShowFullCatalog(true)}
               style={{
-                backgroundColor: '#FF6A1A',
+                backgroundColor: theme.colors.orange,
                 paddingVertical: 12,
                 paddingHorizontal: 32,
                 borderRadius: 24,
@@ -798,7 +824,7 @@ export default function HomeScreen() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 8,
-                shadowColor: '#FF6A1A',
+                shadowColor: theme.colors.orange,
                 shadowOffset: { width: 0, height: 4 },
                 shadowOpacity: 0.25,
                 shadowRadius: 6,
@@ -846,7 +872,7 @@ export default function HomeScreen() {
             </Text>
           </View>
           <Image
-            source={require('../../../assets/images/professional_gym_model.png')}
+            source={require('../../../assets/images/professional_gym_model.jpg')}
             style={[
               styles.motivationalImage,
               { width: isDesktop ? 320 : '100%', height: isDesktop ? 320 : 220 }
@@ -874,7 +900,7 @@ export default function HomeScreen() {
           </View>
 
           <Image
-            source={require('../../../assets/images/map_location_placeholder.png')}
+            source={require('../../../assets/images/map_location_placeholder.jpg')}
             style={[styles.locationImage, { height: isDesktop ? 350 : winWidth * 0.6 }]}
             resizeMode="contain"
           />
@@ -983,7 +1009,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   bannerPrice: {
-    color: '#FF6A1A',
+    color: '#FB923C',
     fontSize: 26,
     fontWeight: '900',
     marginBottom: 10,
@@ -1001,7 +1027,7 @@ const styles = StyleSheet.create({
     maxWidth: 600,
   },
   bannerButton: {
-    backgroundColor: '#FF6A1A',
+    backgroundColor: '#FB923C',
     paddingVertical: 12,
     paddingHorizontal: 28,
     borderRadius: 24,
@@ -1393,7 +1419,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   locationButton: {
-    backgroundColor: '#FF6A1A',
+    backgroundColor: '#FB923C',
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,

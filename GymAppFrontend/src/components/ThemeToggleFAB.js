@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 
 export default function ThemeToggleFAB() {
-    const { isDark, toggleTheme } = useTheme();
+    const { isDark, toggleTheme, theme } = useTheme();
     const rotateAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
@@ -33,7 +33,7 @@ export default function ThemeToggleFAB() {
                 <Ionicons
                     name={isDark ? 'moon' : 'sunny'}
                     size={24}
-                    color={isDark ? '#A78BFA' : '#F59E0B'}
+                    color={theme.colors.orange}
                 />
             </Animated.View>
         </TouchableOpacity>

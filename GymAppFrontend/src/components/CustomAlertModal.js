@@ -28,32 +28,32 @@ export default function CustomAlertModal({
   let iconColor = '#EF4444';
   let iconBg = 'rgba(239, 68, 68, 0.15)';
   let iconBorder = 'rgba(239, 68, 68, 0.3)';
-  let primaryBtnBg = isDestructive ? '#EF4444' : '#5B3DF5';
+  let primaryBtnBg = isDestructive ? '#EF4444' : theme.colors.orange;
 
   if (type === 'success') {
     iconName = 'checkmark-circle';
     iconColor = '#10B981';
     iconBg = 'rgba(16, 185, 129, 0.15)';
     iconBorder = 'rgba(16, 185, 129, 0.3)';
-    primaryBtnBg = '#10B981';
+    primaryBtnBg = isDestructive ? '#EF4444' : theme.colors.orange;
   } else if (type === 'info') {
     iconName = 'information-circle';
     iconColor = '#3B82F6';
     iconBg = 'rgba(59, 130, 246, 0.15)';
     iconBorder = 'rgba(59, 130, 246, 0.3)';
-    primaryBtnBg = '#3B82F6';
+    primaryBtnBg = isDestructive ? '#EF4444' : theme.colors.orange;
   } else if (type === 'question') {
     iconName = 'help-circle';
-    iconColor = '#5B3DF5';
-    iconBg = 'rgba(91, 61, 245, 0.15)';
-    iconBorder = 'rgba(91, 61, 245, 0.3)';
-    primaryBtnBg = '#5B3DF5';
+    iconColor = theme.colors.orange;
+    iconBg = 'rgba(251, 146, 60, 0.15)';
+    iconBorder = 'rgba(251, 146, 60, 0.3)';
+    primaryBtnBg = isDestructive ? '#EF4444' : theme.colors.orange;
   } else if (type === 'warning' || type === 'error') {
     iconName = 'warning';
     iconColor = '#EF4444';
     iconBg = 'rgba(239, 68, 68, 0.15)';
     iconBorder = 'rgba(239, 68, 68, 0.3)';
-    primaryBtnBg = isDestructive ? '#EF4444' : '#5B3DF5';
+    primaryBtnBg = isDestructive ? '#EF4444' : theme.colors.orange;
   }
 
   const isDark = theme.isDark;
@@ -117,7 +117,8 @@ export default function CustomAlertModal({
                 styles.btn, 
                 styles.btnPrimary,
                 { 
-                  backgroundColor: primaryBtnBg, 
+                  backgroundColor: primaryBtnBg,
+                  shadowColor: primaryBtnBg,
                 }
               ]} 
               onPress={onConfirm ? onConfirm : onClose} 
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   btnPrimary: {
-    shadowColor: '#5B3DF5',
+    shadowColor: '#FB923C',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,

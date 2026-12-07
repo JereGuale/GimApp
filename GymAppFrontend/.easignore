@@ -1,0 +1,15 @@
+# Archivos ignorados al subir el proyecto a EAS Build.
+# NOTA: Este archivo reemplaza a .gitignore para EAS, permitiendo que .env.js
+# se incluya en la compilación remota (ya que api.js y googleAuth.js lo importan).
+
+node_modules/
+.expo/
+dist/
+android/
+ios/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+

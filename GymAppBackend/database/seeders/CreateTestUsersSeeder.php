@@ -11,8 +11,7 @@ class CreateTestUsersSeeder extends Seeder
 {
     public function run()
     {
-        // Get roles
-        $superAdminRole = Role::where('name', 'super_admin')->first();
+        // Get roles (admin and user only)
         $adminRole = Role::where('name', 'admin')->first();
         $userRole = Role::where('name', 'user')->first();
 

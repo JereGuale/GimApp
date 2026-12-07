@@ -38,8 +38,8 @@ export default function RegisterScreen({ navigation }) {
 
   const { login } = useAuth();
   const { width } = useWindowDimensions();
-  const isNarrow = width < 360;
-  const inputHalfStyle = isNarrow ? styles.inputFull : styles.inputHalf;
+  const isCompactScreen = width < 480;
+  const inputHalfStyle = isCompactScreen ? styles.inputFull : styles.inputHalf;
 
   const showToast = (message, type = 'error') => {
     setToastMessage(message);
@@ -182,17 +182,22 @@ export default function RegisterScreen({ navigation }) {
         </View>
       )}
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.content}>
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.content}>
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, isCompactScreen && styles.scrollContentCompact]}
+          showsVerticalScrollIndicator={isCompactScreen}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        >
+          <View style={[styles.card, isCompactScreen && styles.cardCompact, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             <View style={styles.cardHeader}>
               <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
                 <Ionicons name="arrow-back" size={26} color={theme.colors.text} />
               </TouchableOpacity>
-              <Text style={[styles.brand, { color: theme.colors.text }]}>APP FITNESS</Text>
+              <Text style={[styles.brand, { color: theme.colors.text }]}>GIGAFIT GYM</Text>
             </View>
 
-            <Text style={[styles.title, { color: theme.colors.text }]}>Crear cuenta</Text>
+            <Text style={[styles.title, isCompactScreen && styles.titleCompact, { color: theme.colors.text }]}>Crear cuenta</Text>
 
             <View style={styles.formRow}>
               <View style={[styles.inputWrapper, inputHalfStyle, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
@@ -372,6 +377,7 @@ const styles = StyleSheet.create({
   },
   content: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   scrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 40 },
+  scrollContentCompact: { justifyContent: 'flex-start', paddingVertical: 20 },
   card: {
     width: '100%',
     maxWidth: 600, // Made wider
@@ -380,6 +386,7 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
     paddingHorizontal: 32
   },
+  cardCompact: { paddingVertical: 24, paddingHorizontal: 20 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   backButton: {
     position: 'absolute',
@@ -388,8 +395,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brand: { color: '#2E8BFF', fontSize: 16, fontWeight: '800', letterSpacing: 1 },
+  brand: { color: '#FB923C', fontSize: 16, fontWeight: '800', letterSpacing: 1 },
   title: { color: '#FFFFFF', textAlign: 'center', fontSize: 24, fontWeight: '700', marginBottom: 28, letterSpacing: 0.5, textTransform: 'uppercase' },
+  titleCompact: { marginBottom: 20 },
   formRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -426,17 +434,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 8
   },
-  checkboxChecked: { backgroundColor: '#2E8BFF' },
+  checkboxChecked: { backgroundColor: '#FB923C' },
   checkboxTick: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
   checkText: { color: '#C7D2FE', fontSize: 12 },
   btn: {
-    backgroundColor: '#2E8BFF',
+    backgroundColor: '#FB923C',
     paddingVertical: 14,
     borderRadius: 999,
     alignItems: 'center'
   },
   btnDisabled: {
-    backgroundColor: 'rgba(46, 139, 255, 0.6)',
+    opacity: 0.6,
   },
   btnText: { color: '#FFFFFF', fontWeight: '700', letterSpacing: 0.5 },
   dividerRow: {
@@ -487,7 +495,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   loginLinkHighlight: {
-    color: '#2E8BFF',
+    color: '#FB923C',
     fontWeight: '700',
   },
 });

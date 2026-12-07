@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Modal,
   View,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ScrollView,
 } from 'react-native';
@@ -19,8 +20,9 @@ import { authLogin, authRegister, requestRegistrationCode } from '../services/ap
 import { performGoogleSignIn } from '../services/googleAuth';
 
 // ─── Premium Icon-prefixed Input Field ────────────────────────────────────────
-function InputField({ label, icon, value, onChangeText, placeholder, keyboardType, autoCapitalize, secureTextEntry, maxLength, autoCorrect, isDark, onSubmitEditing, returnKeyType }) {
+function InputField({ label, icon, value, onChangeText, placeholder, keyboardType, autoCapitalize, secureTextEntry, maxLength, autoCorrect, isDark, onSubmitEditing, returnKeyType, onFocus, onLayout }) {
   const [focused, setFocused] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
 
   const borderColor = focused
     ? (isDark ? '#FFFFFF' : '#000000')
@@ -35,7 +37,7 @@ function InputField({ label, icon, value, onChangeText, placeholder, keyboardTyp
     : (isDark ? '#6B7280' : '#ADADAD');
 
   return (
-    <View style={styles.inputContainer}>
+    <View style={styles.inputContainer} onLayout={onLayout}>
       <Text style={[styles.inputLabel, { color: isDark ? '#9CA3AF' : '#4B5563' }]}>{label}</Text>
       <View style={[
         styles.inputRow,
@@ -72,7 +74,7 @@ function InputField({ label, icon, value, onChangeText, placeholder, keyboardTyp
           placeholderTextColor={isDark ? '#4B5563' : '#CCCCCC'}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize || 'sentences'}
-          secureTextEntry={secureTextEntry}
+          secureTextEntry={secureTextEntry && !passwordVisible}
           maxLength={maxLength}
           autoCorrect={autoCorrect}
           onSubmitEditing={onSubmitEditing}
@@ -83,9 +85,27 @@ function InputField({ label, icon, value, onChangeText, placeholder, keyboardTyp
               onSubmitEditing(event);
             }
           } : undefined}
-          onFocus={() => setFocused(true)}
+          onFocus={() => {
+            setFocused(true);
+            onFocus?.();
+          }}
           onBlur={() => setFocused(false)}
         />
+        {secureTextEntry && (
+          <TouchableOpacity
+            onPress={() => setPasswordVisible(v => !v)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            style={{ paddingLeft: 8 }}
+          >
+            <Ionicons
+              name={passwordVisible ? 'eye-outline' : 'eye-off-outline'}
+              size={20}
+              color={isDark ? '#9CA3AF' : '#6B7280'}
+            />
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -100,6 +120,31 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const scrollViewRef = useRef(null);
+  const fieldOffsets = useRef({});
+  const focusedField = useRef(null);
+
+  const scrollToFocusedField = useCallback(() => {
+    const fieldTop = fieldOffsets.current[focusedField.current];
+    if (typeof fieldTop !== 'number') return;
+
+    setTimeout(() => {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, fieldTop - 12),
+        animated: true,
+      });
+    }, 100);
+  }, []);
+
+  const handleFieldFocus = (fieldName) => {
+    focusedField.current = fieldName;
+    scrollToFocusedField();
+  };
+
+  const handleFieldLayout = (fieldName) => (event) => {
+    fieldOffsets.current[fieldName] = event.nativeEvent.layout.y;
+  };
 
   // Form states
   const [name, setName] = useState('');
@@ -110,6 +155,31 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [registrationCode, setRegistrationCode] = useState('');
   const [registrationVerificationStep, setRegistrationVerificationStep] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setActiveTab('login');
+    } else {
+      setKeyboardVisible(false);
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || Platform.OS === 'web') return undefined;
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, () => {
+      setKeyboardVisible(true);
+      scrollToFocusedField();
+    });
+    const hideSubscription = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, [visible, scrollToFocusedField]);
 
   const resetForm = () => {
     setName('');
@@ -297,10 +367,16 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
       transparent={true}
       onRequestClose={handleClose}
     >
-      <View style={styles.overlay}>
+      <View style={[
+        styles.overlay,
+        keyboardVisible && Platform.OS === 'android' && styles.overlayKeyboard,
+      ]}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.container}
+          style={[
+            styles.container,
+            keyboardVisible && Platform.OS === 'android' && styles.containerKeyboard,
+          ]}
         >
           <View style={[styles.modalCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             {/* Header */}
@@ -327,12 +403,12 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                 onPress={() => { setActiveTab('login'); setErrorMsg(''); }}
                 style={[
                   styles.tabButton,
-                  activeTab === 'login' && { borderBottomColor: theme.colors.primary }
+                  activeTab === 'login' && { borderBottomColor: theme.colors.orange }
                 ]}
               >
                 <Text style={[
                   styles.tabButtonText,
-                  { color: activeTab === 'login' ? theme.colors.primary : theme.colors.textSecondary }
+                  { color: activeTab === 'login' ? theme.colors.orange : theme.colors.textSecondary }
                 ]}>
                   Ingresar
                 </Text>
@@ -342,12 +418,12 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                 onPress={() => { setActiveTab('register'); setErrorMsg(''); }}
                 style={[
                   styles.tabButton,
-                  activeTab === 'register' && { borderBottomColor: theme.colors.primary }
+                  activeTab === 'register' && { borderBottomColor: theme.colors.orange }
                 ]}
               >
                 <Text style={[
                   styles.tabButtonText,
-                  { color: activeTab === 'register' ? theme.colors.primary : theme.colors.textSecondary }
+                  { color: activeTab === 'register' ? theme.colors.orange : theme.colors.textSecondary }
                 ]}>
                   Registrarse
                 </Text>
@@ -355,10 +431,12 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
             </View>
 
             <ScrollView
+              ref={scrollViewRef}
               style={styles.scrollView}
               contentContainerStyle={styles.formScroll}
               showsVerticalScrollIndicator={true}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             >
               {activeTab === 'login' ? (
                 /* LOGIN FORM */
@@ -373,6 +451,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     value={email}
                     onChangeText={setEmail}
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('loginEmail')}
+                    onLayout={handleFieldLayout('loginEmail')}
                   />
 
                   <InputField
@@ -385,6 +465,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     onSubmitEditing={handleLoginSubmit}
                     returnKeyType="done"
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('loginPassword')}
+                    onLayout={handleFieldLayout('loginPassword')}
                   />
 
                   <TouchableOpacity
@@ -395,7 +477,7 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     style={styles.forgotPasswordButton}
                     disabled={loading || googleLoading}
                   >
-                    <Text style={[styles.forgotPasswordText, { color: theme.colors.primary }]}>
+                    <Text style={[styles.forgotPasswordText, { color: theme.colors.orange }]}>
                       ¿Olvidaste tu contraseña?
                     </Text>
                   </TouchableOpacity>
@@ -448,6 +530,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     value={name}
                     onChangeText={setName}
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('registerName')}
+                    onLayout={handleFieldLayout('registerName')}
                   />
 
                   <InputField
@@ -460,6 +544,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     value={username}
                     onChangeText={(t) => setUsername(t.replace(/\s/g, ''))}
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('registerUsername')}
+                    onLayout={handleFieldLayout('registerUsername')}
                   />
 
                   <InputField
@@ -472,6 +558,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     value={email}
                     onChangeText={setEmail}
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('registerEmail')}
+                    onLayout={handleFieldLayout('registerEmail')}
                   />
 
                   <InputField
@@ -483,6 +571,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     value={phone}
                     onChangeText={(t) => setPhone(t.replace(/\D/g, ''))}
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('registerPhone')}
+                    onLayout={handleFieldLayout('registerPhone')}
                   />
 
                   <InputField
@@ -494,6 +584,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     value={password}
                     onChangeText={setPassword}
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('registerPassword')}
+                    onLayout={handleFieldLayout('registerPassword')}
                   />
 
                   <InputField
@@ -507,6 +599,8 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
                     onSubmitEditing={handleRegisterSubmit}
                     returnKeyType="done"
                     isDark={isDark}
+                    onFocus={() => handleFieldFocus('registerConfirmPassword')}
+                    onLayout={handleFieldLayout('registerConfirmPassword')}
                   />
 
                   <TouchableOpacity
@@ -562,43 +656,53 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
       }}
     >
       <View style={styles.overlay}>
-        <View style={[styles.verificationCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-          <Ionicons name="mail-open-outline" size={42} color={theme.colors.orange} />
-          <Text style={[styles.verificationTitle, { color: theme.colors.text }]}>Verifica tu correo</Text>
-          <Text style={[styles.verificationSubtitle, { color: theme.colors.textSecondary }]}>
-            Te enviamos un código de 6 dígitos a {email.trim()}
-          </Text>
-          <InputField
-            label="Código de verificación"
-            icon="shield-checkmark-outline"
-            placeholder="000000"
-            keyboardType="number-pad"
-            maxLength={6}
-            value={registrationCode}
-            onChangeText={text => setRegistrationCode(text.replace(/\D/g, ''))}
-            isDark={isDark}
-          />
-          {errorMsg ? (
-            <Text style={styles.verificationError}>{errorMsg}</Text>
-          ) : null}
-          <TouchableOpacity
-            style={[styles.submitBtn, { backgroundColor: theme.colors.orange }, loading && { opacity: 0.6 }]}
-            onPress={handleRegisterSubmit}
-            disabled={loading}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.verificationContainer}
+        >
+          <ScrollView
+            contentContainerStyle={styles.verificationScroll}
+            keyboardShouldPersistTaps="handled"
           >
-            {loading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.submitBtnText}>CONFIRMAR Y REGISTRARSE</Text>}
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => {
-              setRegistrationVerificationStep(false);
-              setRegistrationCode('');
-              setErrorMsg('');
-            }}
-            style={styles.cancelVerificationButton}
-          >
-            <Text style={[styles.cancelVerificationText, { color: theme.colors.textSecondary }]}>Cancelar</Text>
-          </TouchableOpacity>
-        </View>
+            <View style={[styles.verificationCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+              <Ionicons name="mail-open-outline" size={42} color={theme.colors.orange} />
+              <Text style={[styles.verificationTitle, { color: theme.colors.text }]}>Verifica tu correo</Text>
+              <Text style={[styles.verificationSubtitle, { color: theme.colors.textSecondary }]}>
+                Te enviamos un código de 6 dígitos a {email.trim()}
+              </Text>
+              <InputField
+                label="Código de verificación"
+                icon="shield-checkmark-outline"
+                placeholder="000000"
+                keyboardType="number-pad"
+                maxLength={6}
+                value={registrationCode}
+                onChangeText={text => setRegistrationCode(text.replace(/\D/g, ''))}
+                isDark={isDark}
+              />
+              {errorMsg ? (
+                <Text style={styles.verificationError}>{errorMsg}</Text>
+              ) : null}
+              <TouchableOpacity
+                style={[styles.submitBtn, { backgroundColor: theme.colors.orange }, loading && { opacity: 0.6 }]}
+                onPress={handleRegisterSubmit}
+                disabled={loading}
+              >
+                {loading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.submitBtnText}>CONFIRMAR Y REGISTRARSE</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setRegistrationVerificationStep(false);
+                  setRegistrationCode('');
+                  setErrorMsg('');
+                }}
+                style={styles.cancelVerificationButton}
+              >
+                <Text style={[styles.cancelVerificationText, { color: theme.colors.textSecondary }]}>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
     </>
@@ -613,12 +717,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
   },
+  overlayKeyboard: {
+    justifyContent: 'flex-start',
+    paddingTop: 8,
+    paddingBottom: 0,
+  },
   container: {
     width: '100%',
     maxWidth: 440,
+    height: '85%',
     maxHeight: Platform.OS === 'web' ? '88vh' : '92%',
   },
+  containerKeyboard: {
+    height: '100%',
+    maxHeight: '100%',
+  },
+  verificationContainer: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
+  },
+  verificationScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
   modalCard: {
+    flex: 1,
     borderRadius: 18,
     borderWidth: 1,
     overflow: 'hidden',
@@ -634,6 +759,7 @@ const styles = StyleSheet.create({
   verificationCard: {
     width: '100%',
     maxWidth: 400,
+    maxHeight: '100%',
     borderRadius: 18,
     borderWidth: 1,
     padding: 24,

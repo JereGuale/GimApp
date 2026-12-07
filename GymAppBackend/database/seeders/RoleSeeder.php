@@ -10,47 +10,33 @@ class RoleSeeder extends Seeder
 {
     public function run()
     {
-        // Crear roles base
-        $superAdmin = Role::updateOrCreate(
-        ['name' => 'super_admin'],
-        [
-            'display_name' => 'Super Admin',
-            'description' => 'Control total del sistema',
-            'is_active' => true
-        ]
-        );
-
+        // Crear roles base (solo admin y user)
         $admin = Role::updateOrCreate(
-        ['name' => 'admin'],
-        [
-            'display_name' => 'Admin',
-            'description' => 'Administrador del gimnasio',
-            'is_active' => true
-        ]
+            ['name' => 'admin'],
+            [
+                'display_name' => 'Administrador',
+                'description' => 'Administrador del gimnasio',
+                'is_active' => true,
+            ]
         );
 
         $user = Role::updateOrCreate(
-        ['name' => 'user'],
-        [
-            'display_name' => 'Usuario',
-            'description' => 'Usuario regular del gimnasio',
-            'is_active' => true
-        ]
+            ['name' => 'user'],
+            [
+                'display_name' => 'Cliente',
+                'description' => 'Cliente regular del gimnasio',
+                'is_active' => true,
+            ]
         );
 
-        // Super Admin tiene TODOS los permisos
+        // El Administrador tiene todos los permisos del sistema
         $allPermissions = Permission::all();
-        $superAdmin->permissions()->sync($allPermissions->pluck('id'));
+        $admin->permissions()->sync($allPermissions->pluck('id'));
 
-        // Admin tiene casi todos los permisos excepto gestión de roles
-        $adminPermissions = Permission::whereNotIn('name', ['manage_roles', 'manage_permissions', 'assign_roles'])
-            ->get();
-        $admin->permissions()->sync($adminPermissions->pluck('id'));
-
-        // User tiene permisos muy básicos
+        // El Cliente tiene permisos básicos de consulta
         $userPermissions = Permission::whereIn('name', [
             'view_products',
-            'view_categories'
+            'view_categories',
         ])->get();
         $user->permissions()->sync($userPermissions->pluck('id'));
 

@@ -92,12 +92,9 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->hasRole('admin') || $this->hasRole('super_admin');
-    }
-
-    public function isSuperAdmin(): bool
-    {
-        return $this->hasRole('super_admin');
+        return in_array($this->role, ['admin', 'super_admin'], true)
+            || $this->hasRole('admin')
+            || $this->hasRole('super_admin'); // compatibilidad con registros existentes
     }
 
 // Custom RBAC methods removed in favor of Spatie HasRoles

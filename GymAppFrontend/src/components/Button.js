@@ -28,9 +28,9 @@ export default function Button({
         switch (variant) {
             case 'secondary':
                 return {
-                    backgroundColor: 'rgba(34, 211, 238, 0.15)',
+                    backgroundColor: 'rgba(251, 146, 60, 0.15)',
                     borderWidth: 2,
-                    borderColor: theme.colors.cyan,
+                    borderColor: theme.colors.orange,
                 };
             case 'danger':
                 return {
@@ -45,7 +45,7 @@ export default function Button({
                 };
             default: // primary
                 return {
-                    backgroundColor: theme.colors.cyan,
+                    backgroundColor: theme.colors.orange,
                     borderWidth: 0,
                 };
         }
@@ -73,7 +73,7 @@ export default function Button({
 
     const getTextColor = () => {
         if (variant === 'ghost') return theme.colors.text;
-        if (variant === 'secondary') return theme.colors.cyan;
+        if (variant === 'secondary') return theme.colors.orange;
         return '#FFFFFF';
     };
 

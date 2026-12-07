@@ -1,7 +1,8 @@
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator, TextInput, Modal, Animated, Dimensions, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator, TextInput, Modal, Animated, Dimensions, Platform, KeyboardAvoidingView, RefreshControl } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ProfileAPI } from '../../services/notificationService';
@@ -25,8 +26,9 @@ const resolveStorageUrl = (path) => {
 };
 
 export default function ProfileScreen() {
-  const { user, logout, updateUser, avatarPreview, setAvatarPreview } = useAuth();
+  const { user, token, logout, updateUser, avatarPreview, setAvatarPreview } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const route = useRoute();
   const { width, isSmallScreen, isTablet, isDesktop } = useResponsive();
@@ -70,7 +72,15 @@ export default function ProfileScreen() {
     type: 'warning',
     onConfirm: () => { }
   });
+  const isAuthenticated = Boolean(user && token);
 
+  // Pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    setRefreshKey((k) => k + 1);
+  }, []);
   // Cargar avisos descartados previamente desde AsyncStorage
   React.useEffect(() => {
     const loadDismissed = async () => {
@@ -112,6 +122,15 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       let mounted = true;
+
+      if (!isAuthenticated) {
+        setSubscription({ data: null, loading: false });
+        setRejectedOrders([]);
+        setRecentOrders([]);
+        setSubscriptionHistory([]);
+        setRefreshing(false);
+        return () => { mounted = false; };
+      }
 
       // 1. Hidratación instantánea desde caché (0ms)
       const hydrateCache = async () => {
@@ -185,9 +204,11 @@ export default function ProfileScreen() {
         }
       };
 
-      fetchProfileData();
+      fetchProfileData()
+        .catch(() => { })
+        .finally(() => { if (mounted) setRefreshing(false); });
       return () => { mounted = false; };
-    }, [])
+    }, [isAuthenticated, refreshKey])
   );
 
   const openDrawer = () => {
@@ -443,7 +464,6 @@ export default function ProfileScreen() {
   const textMain = theme.isDark ? '#F3F4F6' : '#111827';
   const textMuted = theme.isDark ? '#9CA3AF' : '#6B7280';
   const cardBg = theme.isDark ? '#111827' : '#FFFFFF';
-  const membershipAccent = subscription.data?.plan?.color || theme.colors.orange;
   const cardBorder = theme.isDark ? '#1F2937' : '#E2E8F0';
   const bentoBg = theme.isDark ? '#111827' : '#F9FAFB';
 
@@ -555,7 +575,18 @@ export default function ProfileScreen() {
         <DrawerContent />
       </Animated.View>
 
-      <ScrollView contentContainerStyle={styles.mainContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.mainContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            colors={[theme.colors.orange || '#FB923C']}
+            tintColor={theme.colors.orange || '#FB923C'}
+          />
+        }
+      >
         {/* Header Dashboard */}
         <View style={styles.header}>
           <TouchableOpacity onPress={openDrawer} style={[styles.menuButton, { backgroundColor: cardBg, borderColor: cardBorder }]}>
@@ -578,13 +609,13 @@ export default function ProfileScreen() {
             activeOpacity={0.8}
           >
             {profilePhotoUri ? (
-              <Image key={profilePhotoUri || 'hero-avatar'} source={{ uri: profilePhotoUri }} style={[styles.headerAvatar, { borderColor: '#5B3DF5' }]} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+              <Image key={profilePhotoUri || 'hero-avatar'} source={{ uri: profilePhotoUri }} style={[styles.headerAvatar, { borderColor: theme.colors.orange }]} contentFit="cover" transition={200} cachePolicy="memory-disk" />
             ) : (
-              <View style={[styles.headerAvatarPlaceholder, { backgroundColor: theme.isDark ? '#374151' : '#F3F4F6', borderColor: '#000000' }]}>
+              <View style={[styles.headerAvatarPlaceholder, { backgroundColor: theme.isDark ? '#374151' : '#F3F4F6', borderColor: theme.colors.orange }]}>
                 <Ionicons name="person" size={28} color={theme.colors.textSecondary || '#9CA3AF'} />
               </View>
             )}
-            <View style={styles.avatarEditBadge}>
+            <View style={[styles.avatarEditBadge, { backgroundColor: theme.colors.orange }]}>
               <Ionicons name="pencil" size={10} color="#FFF" />
             </View>
           </TouchableOpacity>
@@ -603,7 +634,7 @@ export default function ProfileScreen() {
 
         {subscription.loading ? (
           <View style={[styles.loadingCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-            <ActivityIndicator size="large" color="#5B3DF5" />
+            <ActivityIndicator size="large" color={theme.colors.orange} />
           </View>
         ) : !subscription.data || (subscription.data.status !== 'active' && subscription.data.status !== 'pending' && subscription.data.status !== 'rejected') ? (
           <View style={[styles.noSubCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
@@ -644,12 +675,15 @@ export default function ProfileScreen() {
               colors={theme.isDark ? ['#1E293B', '#0F172A'] : ['#F9FAFB', '#F3F4F6']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={[styles.platinumCard, { borderColor: cardBorder }]}
+              style={[styles.platinumCard, isSmallScreen && styles.platinumCardSmall, { borderColor: cardBorder }]}
             >
               {/* Platinum Card Header */}
               <View style={styles.platinumHeader}>
-                <View>
-                  <Text style={[styles.platinumPlanName, { color: textMain }]}>
+                <View style={styles.platinumPlanContainer}>
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.platinumPlanName, isSmallScreen && styles.platinumPlanNameSmall, { color: textMain }]}
+                  >
                     <Text style={{ color: subscription.data.plan?.color || theme.colors.orange }}>★ </Text>
                     {subscription.data.plan?.name || 'Membresía Gym'}
                   </Text>
@@ -665,7 +699,7 @@ export default function ProfileScreen() {
               </View>
 
               {/* Platinum Card Body Split */}
-              <View style={styles.platinumBody}>
+              <View style={[styles.platinumBody, isSmallScreen && styles.platinumBodySmall]}>
                 <View style={styles.platinumPriceSection}>
                   <Text style={[styles.platinumPrice, { color: textMain }]}>
                     ${subscription.data.price ? Number(subscription.data.price).toFixed(0) : '20'}
@@ -677,7 +711,7 @@ export default function ProfileScreen() {
                   <View style={styles.platinumDetailItem}>
                     <Ionicons name="card-sharp" size={14} color={theme.colors.primary} />
                     <Text style={[styles.platinumDetailText, { color: textMuted }]}>
-                      Pago: {subscription.data.payment_method === 'transfer' ? 'Transferencia' : 'Tarjeta'}
+                      Pago: {subscription.data.payment_method === 'transfer' ? 'Transferencia' : subscription.data.payment_method === 'manual' ? 'Manual (Efectivo)' : (subscription.data.payment_method || 'Transferencia')}
                     </Text>
                   </View>
                   <View style={styles.platinumDetailItem}>
@@ -717,13 +751,13 @@ export default function ProfileScreen() {
               {subscription.data.status !== 'active' && subscription.data.status !== 'pending' && (
                 <View style={styles.platinumActions}>
                   <TouchableOpacity
-                    style={[styles.platinumButtonOutlined, { borderColor: membershipAccent }]}
+                    style={[styles.platinumButtonOutlined, { borderColor: theme.colors.orange }]}
                     onPress={() => navigation.navigate('Suscripción')}
                   >
-                    <Text style={[styles.platinumButtonTextOutlined, { color: membershipAccent }]}>Cambiar plan</Text>
+                    <Text style={[styles.platinumButtonTextOutlined, { color: theme.colors.orange }]}>Cambiar plan</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.platinumButtonSolid, { backgroundColor: membershipAccent }]}
+                    style={[styles.platinumButtonSolid, { backgroundColor: theme.colors.orange }]}
                     onPress={() => navigation.navigate('Suscripción')}
                   >
                     <Text style={styles.platinumButtonTextSolid}>Administrar membresía</Text>
@@ -757,7 +791,7 @@ export default function ProfileScreen() {
                   Motivo: {subscription.data?.rejection_reason || 'Comprobante no válido'}
                 </Text>
                 <View style={styles.rejectionActionsRow}>
-                  <TouchableOpacity style={styles.rejectionActionBtn} onPress={() => navigation.navigate('Suscripción')}>
+                  <TouchableOpacity style={[styles.rejectionActionBtn, { backgroundColor: theme.colors.orange }]} onPress={() => navigation.navigate('Suscripción')}>
                     <Ionicons name="card-outline" size={14} color="#FFFFFF" />
                     <Text style={styles.rejectionActionText}>Volver a suscribirme</Text>
                   </TouchableOpacity>
@@ -789,7 +823,7 @@ export default function ProfileScreen() {
                     Motivo: {rejOrder.rejection_reason || 'Comprobante no válido'}
                   </Text>
                   <View style={styles.rejectionActionsRow}>
-                    <TouchableOpacity style={styles.rejectionActionBtn} onPress={() => navigation.navigate('Mis Compras')}>
+                    <TouchableOpacity style={[styles.rejectionActionBtn, { backgroundColor: theme.colors.orange }]} onPress={() => navigation.navigate('Mis Compras')}>
                       <Ionicons name="bag-handle-outline" size={14} color="#FFFFFF" />
                       <Text style={styles.rejectionActionText}>Ver mis compras</Text>
                     </TouchableOpacity>
@@ -896,7 +930,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.accordionHeaderLeft}>
                 <View style={[styles.accordionIcon, { backgroundColor: theme.isDark ? '#1E1B3A' : '#EDE9FE' }]}>
-                  <Ionicons name="card" size={18} color="#7C3AED" />
+                  <Ionicons name="card" size={18} color={theme.colors.orange} />
                 </View>
                 <View>
                   <Text style={[styles.accordionTitle, { color: textMain }]}>Historial de Membresías</Text>
@@ -985,8 +1019,19 @@ export default function ProfileScreen() {
         animationType="slide"
         onRequestClose={() => setEditModalVisible(false)}
       >
-        <View style={styles.editModalOverlay}>
-          <View style={[styles.editModalContent, { backgroundColor: theme.colors.surface }]}>
+        <View style={[styles.editModalOverlay, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 8) }]}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.editModalKeyboard}
+          >
+            <ScrollView
+              style={styles.editModalScroll}
+              contentContainerStyle={styles.editModalScrollContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+              showsVerticalScrollIndicator={false}
+            >
+            <View style={[styles.editModalContent, { backgroundColor: theme.colors.surface }]}>
             <Text style={[styles.editModalTitle, { color: theme.colors.text }]}>
               Editar Perfil
             </Text>
@@ -995,11 +1040,11 @@ export default function ProfileScreen() {
                 {profilePhotoUri ? (
                   <Image key={profilePhotoUri || 'modal-avatar'} source={{ uri: profilePhotoUri }} style={styles.editAvatar} contentFit="cover" transition={300} cachePolicy="memory-disk" />
                 ) : (
-                  <View style={[styles.editAvatarPlaceholder, { borderColor: '#5B3DF5', backgroundColor: theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
+                  <View style={[styles.editAvatarPlaceholder, { borderColor: theme.colors.orange, backgroundColor: theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
                     <Ionicons name="person" size={32} color={theme.colors.text} />
                   </View>
                 )}
-                <View style={[styles.editCameraOverlay, { backgroundColor: photoStatus === 'saved' ? '#10B981' : '#5B3DF5', borderColor: theme.colors.surface }]}>
+                <View style={[styles.editCameraOverlay, { backgroundColor: photoStatus === 'saved' ? '#10B981' : theme.colors.orange, borderColor: theme.colors.surface }]}>
                   {photoStatus === 'saved' ? (
                     <Ionicons name="checkmark" size={14} color="#FFFFFF" />
                   ) : (
@@ -1008,7 +1053,7 @@ export default function ProfileScreen() {
                 </View>
               </TouchableOpacity>
               <TouchableOpacity onPress={handlePickPhoto} activeOpacity={0.7} style={{ marginTop: 12 }}>
-                <Text style={[styles.changePhotoText, { color: photoStatus === 'saved' ? '#10B981' : (theme.isDark ? '#A5B4FC' : '#5B3DF5'), marginTop: 0 }]}>
+                <Text style={[styles.changePhotoText, { color: photoStatus === 'saved' ? '#10B981' : theme.colors.orange, marginTop: 0 }]}>
                   {photoStatus === 'saved' ? '✓ Foto actualizada' : 'Cambiar foto de perfil'}
                 </Text>
               </TouchableOpacity>
@@ -1131,7 +1176,7 @@ export default function ProfileScreen() {
                       autoCapitalize="none"
                     />
                     <TouchableOpacity
-                      style={[styles.editModalBtn, { backgroundColor: '#5B3DF5', alignSelf: 'stretch', marginBottom: 8 }]}
+                      style={[styles.editModalBtn, { flex: 0, backgroundColor: theme.colors.orange, alignSelf: 'stretch', marginBottom: 8 }]}
                       onPress={handleChangePassword}
                       disabled={passwordSaving}
                     >
@@ -1147,11 +1192,13 @@ export default function ProfileScreen() {
               <TouchableOpacity style={[styles.editModalBtn, { borderColor: theme.colors.border, borderWidth: 1.5 }]} onPress={() => setEditModalVisible(false)}>
                 <Text style={[styles.editModalBtnText, { color: theme.colors.text }]}>Cancelar</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.editModalBtn, { backgroundColor: '#5B3DF5' }]} onPress={handleSaveProfile} disabled={saving}>
+              <TouchableOpacity style={[styles.editModalBtn, { backgroundColor: theme.colors.orange }]} onPress={handleSaveProfile} disabled={saving}>
                 {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={[styles.editModalBtnText, { color: '#FFFFFF' }]}>Guardar</Text>}
               </TouchableOpacity>
             </View>
-          </View>
+            </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
@@ -1241,9 +1288,9 @@ const styles = StyleSheet.create({
   headerXpValue: { fontSize: 12, fontWeight: '700' },
 
   headerAvatarWrapper: { width: 64, height: 64, borderRadius: 32, position: 'relative', marginRight: 4 },
-  headerAvatar: { width: '100%', height: '100%', borderRadius: 32, borderWidth: 2, borderColor: '#5B3DF5' },
-  headerAvatarPlaceholder: { width: '100%', height: '100%', borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#5B3DF5' },
-  avatarEditBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: '#000000', width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
+  headerAvatar: { width: '100%', height: '100%', borderRadius: 32, borderWidth: 2, borderColor: '#FB923C' },
+  headerAvatarPlaceholder: { width: '100%', height: '100%', borderRadius: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FB923C' },
+  avatarEditBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: '#FB923C', width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
 
   statsSectionRow: { flexDirection: 'row', gap: 20, marginVertical: 24 },
   statsSectionStacked: { flexDirection: 'column', gap: 16, marginVertical: 24 },
@@ -1260,23 +1307,27 @@ const styles = StyleSheet.create({
   noSubCard: { padding: 32, borderRadius: 28, borderWidth: 1, alignItems: 'center', textAlign: 'center', marginBottom: 24 },
   noSubTitle: { fontSize: 18, fontWeight: '800', marginBottom: 8 },
   noSubDesc: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 24 },
-  primaryActionButton: { backgroundColor: '#5B3DF5', height: 52, borderRadius: 16, width: '100%', alignItems: 'center', justifyContent: 'center' },
+  primaryActionButton: { backgroundColor: '#FB923C', height: 52, borderRadius: 16, width: '100%', alignItems: 'center', justifyContent: 'center' },
   primaryActionButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
 
   platinumCardOuter: { borderRadius: 28, overflow: 'hidden', marginBottom: 24 },
   platinumCard: { borderRadius: 28, padding: 32, borderWidth: 1 },
-  platinumHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  platinumPlanName: { fontSize: 24, fontWeight: '800', color: '#5B3DF5', marginTop: 4, fontFamily: Platform.OS === 'web' ? 'Plus Jakarta Sans, sans-serif' : undefined },
+  platinumCardSmall: { padding: 20 },
+  platinumHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  platinumPlanContainer: { flex: 1, minWidth: 0 },
+  platinumPlanName: { fontSize: 24, fontWeight: '800', color: '#FB923C', marginTop: 4, fontFamily: Platform.OS === 'web' ? 'Plus Jakarta Sans, sans-serif' : undefined },
+  platinumPlanNameSmall: { fontSize: 19 },
   platinumBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
   platinumBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
 
   platinumBody: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginVertical: 24 },
+  platinumBodySmall: { flexDirection: 'column', alignItems: 'stretch', marginVertical: 16 },
   platinumPriceSection: { flexDirection: 'row', alignItems: 'baseline' },
   platinumPrice: { fontSize: 48, fontWeight: '800', letterSpacing: -1, fontFamily: Platform.OS === 'web' ? 'Plus Jakarta Sans, sans-serif' : undefined },
   platinumPeriod: { fontSize: 14, fontWeight: '600', marginLeft: 2 },
   platinumDetailList: { gap: 8 },
   platinumDetailItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  platinumDetailText: { fontSize: 13, fontWeight: '600' },
+  platinumDetailText: { flex: 1, fontSize: 13, fontWeight: '600' },
 
   renewalSection: { marginBottom: 24 },
   renewalBarBg: { height: 6, borderRadius: 3, width: '100%' },
@@ -1286,7 +1337,7 @@ const styles = StyleSheet.create({
   platinumActions: { flexDirection: 'row', gap: 12 },
   platinumButtonOutlined: { flex: 1, height: 52, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   platinumButtonTextOutlined: { fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
-  platinumButtonSolid: { flex: 1.2, height: 52, borderRadius: 16, backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center' },
+  platinumButtonSolid: { flex: 1.2, height: 52, borderRadius: 16, backgroundColor: '#FB923C', alignItems: 'center', justifyContent: 'center' },
   platinumButtonTextSolid: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
 
   bottomSectionRow: { flexDirection: 'row', gap: 24, marginVertical: 24 },
@@ -1312,7 +1363,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     alignSelf: 'flex-start',
-    backgroundColor: '#111827',
+    backgroundColor: '#FB923C',
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 10,
@@ -1348,7 +1399,10 @@ const styles = StyleSheet.create({
   purchaseBadgeText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
 
   editModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  editModalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40 },
+  editModalKeyboard: { flex: 1, justifyContent: 'flex-end' },
+  editModalScroll: { flex: 1 },
+  editModalScrollContent: { flexGrow: 1, justifyContent: 'flex-end' },
+  editModalContent: { width: '100%', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 24 },
   editModalTitle: { fontSize: 22, fontWeight: '800', marginBottom: 20, textAlign: 'center' },
   editPhotoSection: { alignItems: 'center', marginBottom: 24 },
   avatarWrapper: { width: 80, height: 80, position: 'relative' },

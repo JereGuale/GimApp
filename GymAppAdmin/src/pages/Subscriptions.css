@@ -1692,6 +1692,69 @@
   opacity: 0.85 !important;
 }
 
+.reports-premium-table--monthly {
+  table-layout: fixed;
+  min-width: 0;
+}
+
+.reports-premium-table--monthly th,
+.reports-premium-table--monthly td {
+  padding-right: 10px !important;
+  padding-left: 10px !important;
+}
+
+.reports-premium-table--monthly th:nth-child(1),
+.reports-premium-table--monthly td:nth-child(1) { width: 27%; }
+.reports-premium-table--monthly th:nth-child(2),
+.reports-premium-table--monthly td:nth-child(2) { width: 14%; }
+.reports-premium-table--monthly th:nth-child(3),
+.reports-premium-table--monthly td:nth-child(3) { width: 8%; }
+.reports-premium-table--monthly th:nth-child(4),
+.reports-premium-table--monthly td:nth-child(4) { width: 10%; }
+.reports-premium-table--monthly th:nth-child(5),
+.reports-premium-table--monthly td:nth-child(5) { width: 11%; }
+.reports-premium-table--monthly th:nth-child(6),
+.reports-premium-table--monthly td:nth-child(6) { width: 10%; }
+.reports-premium-table--monthly th:nth-child(7),
+.reports-premium-table--monthly td:nth-child(7) { width: 20%; }
+
+.reports-premium-table--monthly .avatar-circle {
+  width: 36px !important;
+  height: 36px !important;
+}
+
+.reports-premium-table--monthly .user-profile-cell-wrapper {
+  min-width: 0;
+  gap: 8px;
+}
+
+.reports-premium-table--monthly .monthly-membership-note {
+  max-width: 100% !important;
+}
+
+.monthly-membership-actions {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.monthly-membership-actions .btn--secondary,
+.monthly-membership-actions .btn-whatsapp-reminder {
+  flex-shrink: 0;
+}
+
+.monthly-membership-actions .btn-whatsapp-reminder {
+  gap: 4px !important;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+@media (max-width: 767px) {
+  .table-wrap .reports-premium-table--monthly {
+    width: 1000px !important;
+    min-width: 1000px !important;
+  }
+}
+
 /* Hide default table wrap border and background since table rows act as cards */
 .table-wrap {
   background: transparent !important;
@@ -2445,9 +2508,12 @@
   display: block;
 }
 
-.btn-action-whatsapp .whatsapp-icon,
-.btn-whatsapp-reminder .whatsapp-icon {
+.btn-action-whatsapp .whatsapp-icon {
   color: #fff;
+}
+
+.btn-whatsapp-reminder .whatsapp-icon {
+  color: currentColor;
 }
 
 .btn-action-whatsapp:hover {
