@@ -1,4 +1,4 @@
-import 'react-native/Libraries/Core/InitializeCore';
+import './initializeReactNative';
 import registerRootComponent from 'expo/src/launch/registerRootComponent';
 import App from './App';
 
