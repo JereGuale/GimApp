@@ -34,6 +34,7 @@ export function NotificationProvider({ children }) {
     const hasPermissionRef = useRef(false);
     const pushRegisteredRef = useRef(false);
     const handledResponseIdRef = useRef(null);
+    const checkedLastResponseRef = useRef(false);
 
     const ensureLocalNotificationPermission = useCallback(async () => {
         if (Platform.OS === 'web') return false;
@@ -222,13 +223,16 @@ export function NotificationProvider({ children }) {
         });
         const responseSub = Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
 
-        Notifications.getLastNotificationResponseAsync()
-            .then((lastResponse) => {
-                if (lastResponse) {
-                    handleNotificationResponse(lastResponse);
-                }
-            })
-            .catch(() => {});
+        if (!checkedLastResponseRef.current) {
+            checkedLastResponseRef.current = true;
+            Notifications.getLastNotificationResponseAsync()
+                .then((lastResponse) => {
+                    if (lastResponse) {
+                        handleNotificationResponse(lastResponse);
+                    }
+                })
+                .catch(() => {});
+        }
 
         return () => {
             receivedSub.remove();

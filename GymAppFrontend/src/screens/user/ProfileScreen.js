@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator, TextInput, Modal, Animated, Dimensions, Platform, KeyboardAvoidingView, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator, TextInput, Modal, Animated, Dimensions, Platform, KeyboardAvoidingView, RefreshControl, BackHandler } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
@@ -225,7 +225,32 @@ export default function ProfileScreen() {
     Animated.timing(slideAnim, { toValue: -DRAWER_WIDTH, duration: 300, useNativeDriver: true }).start(() => setDrawerVisible(false));
   };
 
-  const handleLogout = async () => await logout();
+  React.useEffect(() => {
+    if (Platform.OS === 'web' || !drawerVisible) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeDrawer();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [drawerVisible]);
+
+  const handleLogout = () => {
+    setConfirmModalState({
+      visible: true,
+      title: 'Cerrar sesión',
+      message: '¿Estás seguro de que deseas cerrar tu sesión?',
+      showCancel: true,
+      cancelText: 'Cancelar',
+      confirmText: 'Sí, cerrar sesión',
+      isDestructive: true,
+      type: 'warning',
+      onConfirm: async () => {
+        setConfirmModalState(prev => ({ ...prev, visible: false }));
+        if (drawerVisible) closeDrawer();
+        await logout();
+      }
+    });
+  };
 
   const handlePickPhoto = async () => {
     try {

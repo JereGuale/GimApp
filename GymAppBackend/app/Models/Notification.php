@@ -96,7 +96,7 @@ class Notification extends Model
 
             $message = match ($status) {
                 'active' => "Tu suscripción al {$subscription->plan->name} ha sido aprobada. ¡Bienvenido!",
-                'deleted' => "Tu suscripción al {$subscription->plan->name} fue eliminada por el administrador.",
+                'deleted' => "Tu suscripción al {$subscription->plan->name} fue eliminada.",
                 default => "Tu solicitud de suscripción al {$subscription->plan->name} fue rechazada. Motivo: {$subscription->rejection_reason}",
             };
 
