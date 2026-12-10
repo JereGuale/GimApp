@@ -39,15 +39,17 @@ Route::get('/subscription/plans', [CatalogController::class, 'subscriptionPlans'
 Route::get('/banners/active', [BannerController::class, 'getActiveBanners']);
 Route::get('/offers/active', [OfferController::class, 'active']);
 
-// Endpoint público de salud / keepalive (ejecuta consulta real y actualiza expiraciones)
+// Endpoint público de salud / keepalive (ejecuta consulta real, actualiza expiraciones y notifica vencimientos próximos)
 Route::get('/ping', function () {
     try {
         \Illuminate\Support\Facades\DB::select('SELECT 1');
-        $updated = \App\Models\Subscription::updateExpiredStatus();
+        $updated = \App\Models\Subscription::updateExpiredStatus(true);
+        $expiringNotified = \App\Models\Subscription::notifyExpiring([7, 5, 3, 1]);
         return response()->json([
             'status' => 'ok',
             'database' => 'connected',
             'expired_updated' => $updated,
+            'expiring_notified' => $expiringNotified,
             'timestamp' => now()->toIso8601String(),
         ]);
     } catch (\Throwable $e) {

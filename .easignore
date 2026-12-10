@@ -1,0 +1,18 @@
+# EAS Build busca .easignore en la raíz del repositorio Git (ProyectoGYM).
+# Excluimos el backend (incluido su symlink public/storage), el admin y carpetas pesadas,
+# manteniendo GymAppFrontend/.env.js y GymAppFrontend/google-services.json.
+
+GymAppBackend/
+GymAppAdmin/
+**/node_modules/
+GymAppFrontend/.expo/
+GymAppFrontend/dist/
+GymAppFrontend/android/
+GymAppFrontend/ios/
+.git/
+.vscode/
+.idea/
+*.docx
+*.log
+.DS_Store
+Thumbs.db

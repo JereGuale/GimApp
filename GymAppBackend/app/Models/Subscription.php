@@ -147,6 +147,70 @@ class Subscription extends Model
             ->update(['status' => 'expired']);
     }
 
+    /**
+     * Send expiring-soon notifications once per milestone (e.g. 7, 5, 3, 1 days)
+     */
+    public static function notifyExpiring(array $milestones = [7, 5, 3, 1], ?int $userId = null): int
+    {
+        if (empty($milestones)) {
+            return 0;
+        }
+
+        $today = now()->startOfDay();
+        $minDate = $today->copy()->addDays(min($milestones))->startOfDay();
+        $maxDate = $today->copy()->addDays(max($milestones))->endOfDay();
+
+        $query = static::with(['plan'])
+            ->where('status', 'active')
+            ->whereNotNull('ends_at')
+            ->whereBetween('ends_at', [$minDate, $maxDate]);
+
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        $created = 0;
+
+        foreach ($query->get() as $subscription) {
+            $daysRemaining = (int) $today->diffInDays($subscription->ends_at->copy()->startOfDay(), false);
+            if (!in_array($daysRemaining, $milestones, true)) {
+                continue;
+            }
+
+            $alreadyNotified = Notification::where('user_id', $subscription->user_id)
+                ->where('type', 'subscription_expiring')
+                ->where('data->subscription_id', $subscription->id)
+                ->where(function ($q) use ($daysRemaining) {
+                    $q->where('data->days_remaining', $daysRemaining)
+                        ->orWhere('data->days', $daysRemaining);
+                })
+                ->exists();
+
+            if ($alreadyNotified) {
+                continue;
+            }
+
+            $planName = $subscription->plan?->name ?? 'tu plan';
+            $daysLabel = $daysRemaining === 1 ? '1 día' : "{$daysRemaining} días";
+
+            Notification::create([
+                'user_id' => $subscription->user_id,
+                'type' => 'subscription_expiring',
+                'title' => 'Tu suscripción está por vencer',
+                'message' => "A tu suscripción {$planName} le queda" . ($daysRemaining === 1 ? '' : 'n') . " {$daysLabel}. Renueva a tiempo para mantener tu acceso.",
+                'data' => [
+                    'subscription_id' => $subscription->id,
+                    'plan_name' => $planName,
+                    'ends_at' => $subscription->ends_at?->toDateString(),
+                    'days_remaining' => $daysRemaining,
+                ],
+            ]);
+            $created++;
+        }
+
+        return $created;
+    }
+
     // Helper methods
     public function getDurationMonths()
     {

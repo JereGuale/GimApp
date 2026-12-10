@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import './Layout.css';
 import { apiFetch } from '../api/client';
+import AdminNotificationsPopover from './AdminNotificationsPopover';
 
 // Navigation groups for the sidebar
 const navGroups = [
@@ -152,21 +153,8 @@ export default function Layout({ children }) {
     }
   };
 
-  const getNotificationPresentation = (notification) => {
-    if (notification.type === 'subscription_request') {
-      return { icon: '💳', color: '#8b5cf6' };
-    }
-    if (notification.type === 'order_request') {
-      return { icon: '🛍️', color: '#10b981' };
-    }
-    if (notification.type?.includes('subscription')) {
-      return { icon: '📋', color: '#8b5cf6' };
-    }
-    return { icon: '🔔', color: '#f59e0b' };
-  };
-
   const getNotificationDestination = (notification) => (
-    notification.type === 'order_request' ? '/pedidos' : '/suscripciones'
+    notification.type === 'order_request' || notification.type?.includes('order') ? '/pedidos' : '/suscripciones'
   );
 
   const handleNotificationClick = async (notification) => {
@@ -303,88 +291,18 @@ export default function Layout({ children }) {
             </button>
 
             {notificationsOpen && (
-              <div ref={notificationPopoverRef} className="admin-notification-popover">
-                <div className="admin-notification-header">
-                  <div>
-                    <strong>Notificaciones</strong>
-                    <span>Solicitudes y actividad reciente</span>
-                  </div>
-                  {unreadCount > 0 && (
-                    <button type="button" onClick={markAllNotificationsAsRead}>
-                      Marcar todas
-                    </button>
-                  )}
-                </div>
-                <div className="admin-notification-filters" role="tablist" aria-label="Filtrar notificaciones">
-                  <button
-                    type="button"
-                    className={notificationFilter === 'all' ? 'is-active' : ''}
-                    onClick={() => setNotificationFilter('all')}
-                  >
-                    Todas <span>{notifications.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={notificationFilter === 'unread' ? 'is-active' : ''}
-                    onClick={() => setNotificationFilter('unread')}
-                  >
-                    No leídas <span>{unreadCount}</span>
-                  </button>
-                </div>
-                <div className="admin-notification-list">
-                  {notifications.filter(notification => notificationFilter === 'all' || !notification.read_at).length === 0 ? (
-                    <div className="admin-notification-empty">
-                      <Bell size={24} />
-                      <span>{notificationFilter === 'unread' ? 'No tienes notificaciones pendientes' : 'No tienes notificaciones'}</span>
-                    </div>
-                  ) : notifications
-                    .filter(notification => notificationFilter === 'all' || !notification.read_at)
-                    .map(notification => {
-                    const presentation = getNotificationPresentation(notification);
-                    return (
-                      <div
-                        key={notification.id}
-                        className={`admin-notification-item ${notification.read_at ? 'admin-notification-item--read' : ''}`}
-                        style={{ '--notification-accent': presentation.color }}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => handleNotificationClick(notification)}
-                        onKeyDown={event => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            handleNotificationClick(notification);
-                          }
-                        }}
-                      >
-                        <div className="admin-notification-icon">{presentation.icon}</div>
-                        <div className="admin-notification-content">
-                          <div className="admin-notification-title-row">
-                            <strong>{notification.title}</strong>
-                            {!notification.read_at && <span>NUEVA</span>}
-                          </div>
-                          <p>{notification.message}</p>
-                          <small>{notification.created_at ? new Date(notification.created_at).toLocaleString('es-MX') : ''}</small>
-                          <div className="admin-notification-actions">
-                            {!notification.read_at && (
-                              <button type="button" onClick={event => { event.stopPropagation(); markNotificationAsRead(notification.id); }}>
-                                Marcar como vista
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="admin-notification-dismiss"
-                              aria-label="Eliminar notificación"
-                              onClick={event => { event.stopPropagation(); removeNotification(notification.id); }}
-                            >
-                              ×
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <AdminNotificationsPopover
+                popoverRef={notificationPopoverRef}
+                notifications={notifications}
+                unreadCount={unreadCount}
+                filter={notificationFilter}
+                onFilterChange={setNotificationFilter}
+                onRefresh={loadNotifications}
+                onMarkAllRead={markAllNotificationsAsRead}
+                onNotificationClick={handleNotificationClick}
+                onRemove={removeNotification}
+                onClose={() => setNotificationsOpen(false)}
+              />
             )}
 
           </div>
