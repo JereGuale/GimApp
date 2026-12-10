@@ -6,6 +6,7 @@
     "icon": "./assets/images/gigafit-gym-icon.png",
     "android": {
       "package": "com.jereguale.gigafitgym",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/gigafit-gym-icon-foreground.png",
         "backgroundColor": "#FFFFFF"
@@ -13,7 +14,10 @@
       "backgroundColor": "#FFFFFF"
     },
     "extra": {
-      "DEV_BACKEND_IP": "127.0.0.1"
+      "DEV_BACKEND_IP": "127.0.0.1",
+      "eas": {
+        "projectId": "58f09ed6-f656-4e97-a462-41e548b74339"
+      }
     },
     "web": {
       "viewport": "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0",
@@ -34,6 +38,7 @@
     ],
     "androidStatusBar": {
       "backgroundColor": "#0B0F14"
-    }
+    },
+    "owner": "rexxc"
   }
 }

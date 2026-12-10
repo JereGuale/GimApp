@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "573126675017",
+    "project_id": "gigafitgym",
+    "storage_bucket": "gigafitgym.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:573126675017:android:33c4eba0e1f930cfe70d98",
+        "android_client_info": {
+          "package_name": "com.jereguale.gigafitgym"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCao3jjbzJHH87D2YjnjqK3Dsljp8nqmCg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

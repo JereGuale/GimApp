@@ -122,6 +122,41 @@ export const NotificationAPI = {
                 error: error.response?.data?.message || 'Error al eliminar notificación'
             };
         }
+    },
+
+    /**
+     * Register Expo push token with the backend
+     */
+    async registerDeviceToken(pushToken, platform, tokenOverride = null) {
+        try {
+            const headers = await getAuthHeaders(tokenOverride);
+            const response = await axios.post(
+                `${API_URL}/device-tokens`,
+                { token: pushToken, platform },
+                { headers }
+            );
+            return { success: true, data: response.data };
+        } catch (error) {
+            console.warn('Error registering device token:', error.response?.data || error.message);
+            return { success: false };
+        }
+    },
+
+    /**
+     * Remove Expo push token from the backend on logout
+     */
+    async unregisterDeviceToken(pushToken, tokenOverride = null) {
+        try {
+            const headers = await getAuthHeaders(tokenOverride);
+            await axios.delete(`${API_URL}/device-tokens`, {
+                headers,
+                data: { token: pushToken },
+            });
+            return { success: true };
+        } catch (error) {
+            console.warn('Error unregistering device token:', error.response?.data || error.message);
+            return { success: false };
+        }
     }
 };
 

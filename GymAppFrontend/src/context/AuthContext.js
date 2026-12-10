@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NotificationAPI } from '../services/notificationService';
 import { ProfileAPI } from '../services/notificationService';
 
 const AuthContext = createContext();
@@ -92,8 +93,16 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     console.log('[AuthContext] logout() called');
     try {
+      const pushToken = await AsyncStorage.getItem('@expo_push_token');
+      if (pushToken && token) {
+        await NotificationAPI.unregisterDeviceToken(pushToken, token);
+      }
+    } catch (error) {
+      console.warn('[AuthContext] Error unregistering push token:', error);
+    }
+    try {
       console.log('[AuthContext] Starting AsyncStorage cleanup...');
-      await AsyncStorage.multiRemove(['token', 'user']);
+      await AsyncStorage.multiRemove(['token', 'user', '@expo_push_token']);
       console.log('[AuthContext] AsyncStorage cleanup completed');
     } catch (error) {
       console.error('[AuthContext] Error cleaning AsyncStorage:', error);

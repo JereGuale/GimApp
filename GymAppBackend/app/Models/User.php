@@ -77,6 +77,11 @@ class User extends Authenticatable
     {
         return $this->hasMany(Notification::class);
     }
+
+    public function deviceTokens()
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
     // Accessor para la URL pública de la foto de perfil
     public function getProfilePhotoUrlAttribute()
     {

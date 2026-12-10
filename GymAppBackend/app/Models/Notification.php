@@ -2,10 +2,17 @@
 
 namespace App\Models;
 
+use App\Jobs\SendExpoPushNotification;
 use Illuminate\Database\Eloquent\Model;
 
 class Notification extends Model
 {
+    protected static function booted(): void
+    {
+        static::created(function (Notification $notification) {
+            SendExpoPushNotification::dispatchSync($notification->id);
+        });
+    }
     protected $fillable = [
         'user_id',
         'type',

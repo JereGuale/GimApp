@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeviceToken;
 use App\Models\Notification;
 use Illuminate\Http\Request;
 
@@ -79,6 +80,48 @@ class NotificationController extends Controller
 
         return response()->json([
             'message' => 'Notificación eliminada'
+        ]);
+    }
+
+    /**
+     * Register or reassign an Expo push token for the authenticated user
+     */
+    public function registerDeviceToken(Request $request)
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'max:255'],
+            'platform' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $deviceToken = DeviceToken::updateOrCreate(
+            ['token' => $validated['token']],
+            [
+                'user_id' => $request->user()->id,
+                'platform' => $validated['platform'] ?? null,
+            ]
+        );
+
+        return response()->json([
+            'message' => 'Token de dispositivo registrado',
+            'device_token' => $deviceToken,
+        ]);
+    }
+
+    /**
+     * Remove an Expo push token on logout
+     */
+    public function unregisterDeviceToken(Request $request)
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'max:255'],
+        ]);
+
+        DeviceToken::where('token', $validated['token'])
+            ->where('user_id', $request->user()->id)
+            ->delete();
+
+        return response()->json([
+            'message' => 'Token de dispositivo eliminado',
         ]);
     }
 

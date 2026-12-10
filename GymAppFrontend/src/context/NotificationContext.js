@@ -1,10 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { NotificationAPI } from '../services/notificationService';
 import { useAuth } from './AuthContext';
+import { navigateFromNotification } from '../navigation/navigationRef';
 
 const LOCAL_NOTIFICATION_CHANNEL_ID = 'gigafit-alerts';
+export const EXPO_PUSH_TOKEN_STORAGE_KEY = '@expo_push_token';
 
 if (Platform.OS !== 'web') {
     Notifications.setNotificationHandler({
@@ -28,6 +32,8 @@ export function NotificationProvider({ children }) {
     const initializedRef = useRef(false);
     const seenIdsRef = useRef(new Set());
     const hasPermissionRef = useRef(false);
+    const pushRegisteredRef = useRef(false);
+    const handledResponseIdRef = useRef(null);
 
     const ensureLocalNotificationPermission = useCallback(async () => {
         if (Platform.OS === 'web') return false;
@@ -53,6 +59,35 @@ export function NotificationProvider({ children }) {
             return false;
         }
     }, []);
+
+    const registerPushToken = useCallback(async () => {
+        if (Platform.OS === 'web' || !user || !token) return;
+        const granted = await ensureLocalNotificationPermission();
+        if (!granted) return;
+
+        try {
+            const projectId =
+                Constants.expoConfig?.extra?.eas?.projectId ??
+                Constants.easConfig?.projectId;
+
+            if (!projectId) {
+                console.warn('[Notifications] Missing EAS projectId in app.json');
+                return;
+            }
+
+            const pushTokenResponse = await Notifications.getExpoPushTokenAsync({ projectId });
+            const expoPushToken = pushTokenResponse?.data;
+            if (!expoPushToken) return;
+
+            await AsyncStorage.setItem(EXPO_PUSH_TOKEN_STORAGE_KEY, expoPushToken);
+            const res = await NotificationAPI.registerDeviceToken(expoPushToken, Platform.OS, token);
+            if (res.success) {
+                pushRegisteredRef.current = true;
+            }
+        } catch (error) {
+            console.warn('[Notifications] Could not register Expo push token:', error);
+        }
+    }, [user, token, ensureLocalNotificationPermission]);
 
     const presentLocalNotifications = useCallback(async (items) => {
         if (Platform.OS === 'web' || !items || items.length === 0) return;
@@ -110,7 +145,7 @@ export function NotificationProvider({ children }) {
                         n => !n.read_at && !seenIdsRef.current.has(n.id)
                     );
                     list.forEach(n => seenIdsRef.current.add(n.id));
-                    if (newlyArrived.length > 0) {
+                    if (newlyArrived.length > 0 && !pushRegisteredRef.current) {
                         presentLocalNotifications(newlyArrived);
                     }
                 }
@@ -155,13 +190,51 @@ export function NotificationProvider({ children }) {
         return result;
     }, []);
 
+    const handleNotificationResponse = useCallback((response) => {
+        if (!response) return;
+        const identifier = response.notification?.request?.identifier;
+        if (identifier && handledResponseIdRef.current === identifier) return;
+        if (identifier) handledResponseIdRef.current = identifier;
+
+        const data = response.notification?.request?.content?.data;
+        if (!data) return;
+
+        if (data.notificationId) {
+            markAsRead(data.notificationId);
+        }
+        navigateFromNotification(data);
+    }, [markAsRead]);
+
     useEffect(() => {
         initializedRef.current = false;
         seenIdsRef.current = new Set();
+        pushRegisteredRef.current = false;
         if (user && token) {
-            ensureLocalNotificationPermission();
+            registerPushToken();
         }
-    }, [user?.id, token, ensureLocalNotificationPermission]);
+    }, [user?.id, token, registerPushToken]);
+
+    useEffect(() => {
+        if (Platform.OS === 'web') return undefined;
+
+        const receivedSub = Notifications.addNotificationReceivedListener(() => {
+            fetchNotifications(true);
+        });
+        const responseSub = Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
+
+        Notifications.getLastNotificationResponseAsync()
+            .then((lastResponse) => {
+                if (lastResponse) {
+                    handleNotificationResponse(lastResponse);
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            receivedSub.remove();
+            responseSub.remove();
+        };
+    }, [fetchNotifications, handleNotificationResponse]);
 
     useEffect(() => {
         if (!user || !token) {

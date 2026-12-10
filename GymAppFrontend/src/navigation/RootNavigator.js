@@ -10,6 +10,7 @@ import UserTabs from './UserTabs';
 import CartScreen from '../screens/user/CartScreen';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { flushPendingNotificationNavigation } from './navigationRef';
 
 const Stack = createStackNavigator();
 
@@ -34,6 +35,12 @@ export default function RootNavigator() {
 
   const isAuthenticated = !!(user && token);
   const showSplash = loading || minimumSplashVisible;
+
+  useEffect(() => {
+    if (!showSplash) {
+      flushPendingNotificationNavigation();
+    }
+  }, [showSplash]);
 
   useEffect(() => {
     if (!showSplash) return undefined;

@@ -1,5 +1,6 @@
 import { NavigationContainer } from '@react-navigation/native';
 import RootNavigator from './src/navigation/RootNavigator';
+import { navigationRef, flushPendingNotificationNavigation } from './src/navigation/navigationRef';
 import { DarkTheme } from './src/theme/darkTheme';
 import { ThemeProvider } from './src/context/ThemeContext';
 import { AuthProvider } from './src/context/AuthContext';
@@ -35,7 +36,11 @@ export default function App() {
         <ThemeProvider>
           <CartProvider>
             <NotificationProvider>
-              <NavigationContainer theme={DarkTheme}>
+              <NavigationContainer
+                ref={navigationRef}
+                onReady={flushPendingNotificationNavigation}
+                theme={DarkTheme}
+              >
                 <RootNavigator />
               </NavigationContainer>
             </NotificationProvider>
