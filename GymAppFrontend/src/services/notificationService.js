@@ -279,37 +279,50 @@ export const ProfileAPI = {
                 const file = new File([blob], `profile_${Date.now()}.${validExt}`, { type: mimeType });
                 formData.append('photo', file);
             } else {
-                // Native: use RN format
+                // Native: use RN format with fetch() for reliable Android multipart upload
                 formData.append('photo', {
-                    uri: Platform.OS === 'android' ? optimizedUri : optimizedUri.replace('file://', ''),
+                    uri: optimizedUri,
                     type: mimeType,
                     name: `profile_${Date.now()}.${validExt}`
                 });
             }
 
-            const res = await axios.post(
-                `${API_URL}/profile/photo`,
-                formData,
-                {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 45000);
+            let response;
+            let responseData;
+            try {
+                response = await fetch(`${API_URL}/profile/photo`, {
+                    method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Accept': 'application/json',
                     },
-                    transformRequest: (data) => data,
-                    timeout: 30000
-                }
-            );
+                    body: formData,
+                    signal: controller.signal,
+                });
+                responseData = await response.json().catch(() => null);
+            } finally {
+                clearTimeout(timeoutId);
+            }
+
+            if (!response.ok || responseData?.success === false) {
+                const validationMsg = responseData?.errors?.photo?.[0];
+                throw new Error(validationMsg || responseData?.message || `Error HTTP ${response.status}`);
+            }
 
             return {
                 success: true,
-                data: res.data,
-                message: res.data.message
+                data: responseData,
+                message: responseData?.message
             };
         } catch (error) {
-            console.error('Error uploading photo:', error.response?.data || error.message);
+            console.error('Error uploading photo:', error.message);
             return {
                 success: false,
-                error: error.response?.data?.message || 'Error al subir la foto'
+                error: error.name === 'AbortError'
+                    ? 'Tiempo de espera agotado al subir la foto.'
+                    : (error.message || 'Error al subir la foto')
             };
         }
     }

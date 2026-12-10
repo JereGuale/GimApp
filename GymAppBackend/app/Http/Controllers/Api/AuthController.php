@@ -317,6 +317,22 @@ class AuthController extends Controller
         }
 
         $user->update($validated);
+
+        // Reflejar cambios de nombre o teléfono en suscripciones activas/pendientes e invalidar caché del panel admin
+        $subSync = [];
+        if (array_key_exists('name', $validated) && !empty($validated['name'])) {
+            $subSync['billing_name'] = $validated['name'];
+        }
+        if (array_key_exists('phone', $validated) && !empty($validated['phone'])) {
+            $subSync['billing_phone'] = $validated['phone'];
+        }
+        if (!empty($subSync)) {
+            \App\Models\Subscription::where('user_id', $user->id)
+                ->whereIn('status', ['active', 'pending'])
+                ->update($subSync);
+        }
+        Cache::forget('trainer_subscriptions_all');
+
         return response()->json(['success' => true, 'message' => 'Perfil actualizado exitosamente', 'user' => $user]);
     }
 

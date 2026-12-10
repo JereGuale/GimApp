@@ -65,17 +65,35 @@ class SubscriptionController extends Controller
         // Actualizar suscripciones expiradas antes de verificar
         Subscription::updateExpiredStatus();
 
-        // Verificar si el usuario ya tiene una suscripción activa o pendiente
-        $existing = Subscription::where('user_id', $request->user()->id)
-            ->whereIn('status', ['active', 'pending'])
+        // Verificar si el usuario ya tiene una suscripción pendiente o activa vigente
+        $pending = Subscription::where('user_id', $request->user()->id)
+            ->where('status', 'pending')
             ->first();
 
-        if ($existing) {
-            $statusLabel = $existing->status === 'active' ? 'activa' : 'pendiente de aprobación';
+        if ($pending) {
             return response()->json([
-                'message' => "Ya tienes una suscripción {$statusLabel}. No puedes suscribirte a otro plan hasta que termine tu periodo actual.",
-                'existing_subscription' => $existing->load('plan')
+                'message' => 'Ya tienes una suscripción pendiente de aprobación. No puedes suscribirte a otro plan hasta que sea revisada.',
+                'existing_subscription' => $pending->load('plan')
             ], 409);
+        }
+
+        $active = Subscription::where('user_id', $request->user()->id)
+            ->where('status', 'active')
+            ->first();
+
+        if ($active) {
+            $daysRemaining = $active->ends_at
+                ? (int) now()->startOfDay()->diffInDays($active->ends_at->copy()->startOfDay(), false)
+                : 999;
+            $isSamePlanRenewal = $daysRemaining <= 1
+                && (int) $active->subscription_plan_id === (int) $request->subscription_plan_id;
+
+            if (!$isSamePlanRenewal) {
+                return response()->json([
+                    'message' => 'Ya tienes una suscripción activa. No puedes suscribirte a otro plan hasta que termine tu periodo actual.',
+                    'existing_subscription' => $active->load('plan')
+                ], 409);
+            }
         }
 
         $plan = SubscriptionPlan::findOrFail($request->subscription_plan_id);

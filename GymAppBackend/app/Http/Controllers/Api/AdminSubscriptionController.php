@@ -288,11 +288,14 @@ class AdminSubscriptionController extends Controller
             'approved_at' => now()
         ]);
 
+        $subscription->load(['user', 'plan']);
+        Notification::notifyUser($subscription, 'active');
+
         $this->invalidateSubscriptionCaches();
 
         return response()->json([
             'message' => 'Suscripción renovada exitosamente',
-            'subscription' => $subscription->load(['user', 'plan'])
+            'subscription' => $subscription
         ]);
     }
 
@@ -421,6 +424,40 @@ class AdminSubscriptionController extends Controller
         $subscription->refresh()->load(['user', 'plan']);
 
         $this->invalidateSubscriptionCaches();
+
+        if ($subscription->user_id && (!empty($subUpdates) || !empty($userUpdates))) {
+            $changes = [];
+            if (array_key_exists('subscription_plan_id', $subUpdates)) {
+                $changes[] = 'Plan: ' . ($subscription->plan?->name ?? 'actualizado');
+            }
+            if (array_key_exists('starts_at', $subUpdates) || array_key_exists('ends_at', $subUpdates)) {
+                $endLabel = $subscription->ends_at ? $subscription->ends_at->format('d/m/Y') : 'actualizada';
+                $changes[] = "Vencimiento: {$endLabel}";
+            }
+            if (array_key_exists('name', $userUpdates) || array_key_exists('phone', $userUpdates) || array_key_exists('email', $userUpdates)) {
+                $changes[] = 'Datos personales actualizados';
+            }
+            if (array_key_exists('notes', $subUpdates)) {
+                $changes[] = 'Observaciones actualizadas';
+            }
+
+            Notification::create([
+                'user_id' => $subscription->user_id,
+                'type' => 'subscription_updated',
+                'title' => 'Actualización en tu suscripción',
+                'message' => 'El administrador actualizó tu suscripción (' . implode(' · ', $changes) . ').',
+                'data' => [
+                    'subscription_id' => $subscription->id,
+                    'plan_name' => $subscription->plan?->name,
+                    'ends_at' => $subscription->ends_at?->toDateString(),
+                    'status' => $subscription->status,
+                ],
+            ]);
+
+            if (array_key_exists('ends_at', $subUpdates) && $subscription->status === 'active') {
+                Subscription::notifyExpiring([7, 5, 3, 1], $subscription->user_id);
+            }
+        }
 
         return response()->json([
             'message' => 'Datos del cliente actualizados exitosamente',

@@ -317,7 +317,7 @@ export default function SubscriptionScreen() {
           <View style={[
             styles.expiryAlertBanner,
             {
-              backgroundColor: theme.isDark ? 'rgba(245, 158, 11, 0.18)' : '#FEF3C7',
+              backgroundColor: theme.isDark ? '#2A200D' : '#FEF3C7',
               borderColor: '#F59E0B',
             }
           ]}>
@@ -333,7 +333,7 @@ export default function SubscriptionScreen() {
           </View>
         )}
 
-        <View style={[styles.existingSubBanner, { backgroundColor: theme.isDark ? (isActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)') : bgColor, borderColor: bannerColor }]}>
+        <View style={[styles.existingSubBanner, { backgroundColor: theme.isDark ? (isActive ? '#0E241E' : '#2A200D') : bgColor, borderColor: bannerColor }]}>
           <View style={styles.existingSubHeader}>
             <Ionicons name={isActive ? 'checkmark-circle' : 'time'} size={28} color={bannerColor} />
             <View style={{ flex: 1, marginLeft: 12 }}>
@@ -365,8 +365,8 @@ export default function SubscriptionScreen() {
                 styles.daysRemainingBadge,
                 {
                   backgroundColor: isExpiringSoon
-                    ? (theme.isDark ? 'rgba(245, 158, 11, 0.22)' : '#FEF3C7')
-                    : (theme.isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5'),
+                    ? (theme.isDark ? '#332610' : '#FEF3C7')
+                    : (theme.isDark ? '#122D25' : '#D1FAE5'),
                   borderColor: isExpiringSoon ? '#F59E0B' : '#10B981',
                 }
               ]}>
@@ -923,11 +923,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 16,
     width: '100%',
-    shadowColor: '#F59E0B',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 3,
   },
   expiryAlertTitle: {
     fontSize: 14,

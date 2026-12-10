@@ -14,6 +14,9 @@ import React, { useState, useRef, useCallback } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import AuthModal from '../../components/AuthModal';
 import CustomAlertModal from '../../components/CustomAlertModal';
+import ReceiptUploader from '../../components/ReceiptUploader';
+import BillingModal from '../../components/BillingModal';
+import OrderConfirmationModal from '../../components/OrderConfirmationModal';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, PersistentCache } from '../../services/api';
@@ -61,9 +64,12 @@ export default function ProfileScreen() {
   const [recentOrders, setRecentOrders] = useState([]);
   const [dismissedRejections, setDismissedRejections] = useState([]);
   const [subscriptionHistory, setSubscriptionHistory] = useState([]);
-  const [ordersExpanded, setOrdersExpanded] = useState(false);
   const [subsExpanded, setSubsExpanded] = useState(false);
   const [receiptViewerUri, setReceiptViewerUri] = useState(null);
+  const [renewReceiptVisible, setRenewReceiptVisible] = useState(false);
+  const [renewBillingVisible, setRenewBillingVisible] = useState(false);
+  const [renewConfirmVisible, setRenewConfirmVisible] = useState(false);
+  const [confirmedRenewBilling, setConfirmedRenewBilling] = useState(null);
   const [confirmModalState, setConfirmModalState] = useState({
     visible: false,
     title: '',
@@ -311,7 +317,9 @@ export default function ProfileScreen() {
         if (phoneChanged) payload.phone = editPhone.trim();
 
         const result = await ProfileAPI.updateProfile(payload);
-        if (!result.success) {
+        if (result.success && result.data && updateUser) {
+          updateUser(result.data);
+        } else if (!result.success) {
           if (updateUser) updateUser(user); // Revertir en caso de error
           Alert.alert('Error', result.error || 'No se pudo actualizar los datos.');
         }
@@ -554,16 +562,91 @@ export default function ProfileScreen() {
       }
     });
   };
+  const handleStartRenewSamePlan = () => {
+    const planId = subscription.data?.subscription_plan_id || subscription.data?.plan?.id;
+    if (!planId) {
+      navigation.navigate('Suscripción');
+      return;
+    }
+    const hasBilling = user?.name && user?.email && user?.phone;
+    if (hasBilling) {
+      setConfirmedRenewBilling({
+        billing_name: user.name,
+        billing_email: user.email,
+        billing_phone: user.phone,
+      });
+      setRenewReceiptVisible(true);
+    } else {
+      setRenewBillingVisible(true);
+    }
+  };
+
+  const handleConfirmRenewBilling = async (billingData) => {
+    setConfirmedRenewBilling({
+      billing_name: user?.name,
+      billing_email: user?.email,
+      billing_phone: billingData.billing_phone,
+    });
+    setRenewBillingVisible(false);
+    try {
+      const result = await ProfileAPI.updateProfile({ billing_phone: billingData.billing_phone });
+      if (result.success && updateUser) {
+        updateUser({ ...user, billing_phone: billingData.billing_phone });
+      }
+    } catch { }
+    setTimeout(() => setRenewReceiptVisible(true), 400);
+  };
+
+  const handleRenewReceiptUpload = async (imageAsset) => {
+    try {
+      const planId = subscription.data?.subscription_plan_id || subscription.data?.plan?.id;
+      if (!planId) {
+        Alert.alert('Error', 'No se encontró el plan para renovar.');
+        return false;
+      }
+      const createResult = await SubscriptionAPI.createSubscription(
+        planId,
+        'transfer',
+        {},
+        confirmedRenewBilling
+      );
+      if (!createResult.success) {
+        Alert.alert('Error', createResult.error || 'No se pudo iniciar la renovación.');
+        return false;
+      }
+      const uploadResult = await SubscriptionAPI.uploadReceipt(createResult.data.id, imageAsset);
+      if (uploadResult.success) {
+        if (uploadResult.data) {
+          setSubscription({ data: uploadResult.data, loading: false });
+          PersistentCache.set('my_subscription', uploadResult.data);
+        }
+        setRenewReceiptVisible(false);
+        setRefreshKey(k => k + 1);
+        setRenewConfirmVisible(true);
+        return true;
+      }
+      Alert.alert('Error', uploadResult.error || 'No se pudo subir el comprobante.');
+      return false;
+    } catch {
+      Alert.alert('Error', 'Ocurrió un error al enviar la renovación.');
+      return false;
+    }
+  };
+
   const subscriptionBadgeColor = hasRejectedSubscription
     ? '#EF4444'
     : subscription.data?.status === 'active'
       ? '#22C55E'
-      : '#F59E0B';
+      : subscription.data?.status === 'expired'
+        ? '#6B7280'
+        : '#F59E0B';
   const subscriptionBadgeLabel = hasRejectedSubscription
     ? 'RECHAZADA'
     : subscription.data?.status === 'active'
       ? 'ACTIVA'
-      : 'PENDIENTE';
+      : subscription.data?.status === 'expired'
+        ? 'VENCIDA'
+        : 'PENDIENTE';
 
   return (
     <View style={[styles.container, { backgroundColor: screenBg }]}>
@@ -636,7 +719,7 @@ export default function ProfileScreen() {
           <View style={[styles.loadingCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
             <ActivityIndicator size="large" color={theme.colors.orange} />
           </View>
-        ) : !subscription.data || (subscription.data.status !== 'active' && subscription.data.status !== 'pending' && subscription.data.status !== 'rejected') ? (
+        ) : !subscription.data || !['active', 'pending', 'rejected', 'expired'].includes(subscription.data.status) ? (
           <View style={[styles.noSubCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
             <Ionicons name="card-outline" size={48} color={textMuted} style={{ marginBottom: 16 }} />
             <Text style={[styles.noSubTitle, { color: textMain }]}>Sin membresía activa</Text>
@@ -654,7 +737,7 @@ export default function ProfileScreen() {
               <View style={[
                 styles.expiryAlertCard,
                 {
-                  backgroundColor: theme.isDark ? 'rgba(245, 158, 11, 0.16)' : '#FEF3C7',
+                  backgroundColor: theme.isDark ? '#2A200D' : '#FEF3C7',
                   borderColor: '#F59E0B'
                 }
               ]}>
@@ -747,8 +830,29 @@ export default function ProfileScreen() {
                 </View>
               )}
 
-              {/* Active memberships cannot be changed until they expire. */}
-              {subscription.data.status !== 'active' && subscription.data.status !== 'pending' && (
+              {/* Renovar mismo plan cuando falta 1 día o menos, o cuando ya venció */}
+              {((subscription.data.status === 'active' && getDaysRemaining() <= 1) || subscription.data.status === 'expired') && (
+                <View style={[styles.platinumActions, { marginTop: 4 }]}>
+                  <TouchableOpacity
+                    style={[styles.platinumButtonSolid, { backgroundColor: theme.colors.orange }]}
+                    onPress={handleStartRenewSamePlan}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.platinumButtonTextSolid}>Renovar mismo plan</Text>
+                  </TouchableOpacity>
+                  {subscription.data.status === 'expired' && (
+                    <TouchableOpacity
+                      style={[styles.platinumButtonOutlined, { borderColor: theme.colors.orange }]}
+                      onPress={() => navigation.navigate('Suscripción')}
+                    >
+                      <Text style={[styles.platinumButtonTextOutlined, { color: theme.colors.orange }]}>Cambiar plan</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+
+              {/* Rejected subscriptions can go back to plans */}
+              {subscription.data.status === 'rejected' && (
                 <View style={styles.platinumActions}>
                   <TouchableOpacity
                     style={[styles.platinumButtonOutlined, { borderColor: theme.colors.orange }]}
@@ -767,157 +871,6 @@ export default function ProfileScreen() {
             </LinearGradient>
           </View>
           </>
-        )}
-
-        {(hasRejectedSubscription || hasRejectedOrder) && (
-          <View style={styles.rejectionSection}>
-            <Text style={[styles.sectionTitle, { color: textMain }]}>Estado de revisión</Text>
-
-            {hasRejectedSubscription && (
-              <View style={[styles.rejectionCard, { borderColor: '#FCA5A5', backgroundColor: theme.isDark ? 'rgba(127, 29, 29, 0.2)' : '#FEF2F2' }]}>
-                <View style={[styles.rejectionHeader, { justifyContent: 'space-between' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="alert-circle" size={18} color="#EF4444" />
-                    <Text style={[styles.rejectionTitle, { color: '#B91C1C' }]}>Suscripción rechazada</Text>
-                  </View>
-                  <TouchableOpacity onPress={handleConfirmDismissSub} style={{ padding: 6, cursor: 'pointer', zIndex: 10 }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-                    <Ionicons name="close-circle-outline" size={20} color="#B91C1C" />
-                  </TouchableOpacity>
-                </View>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: textMain, marginTop: 4, marginBottom: 2 }}>
-                  Solicitud: {subscription.data?.plan?.name || 'Membresía Gym'} ${subscription.data?.price ? Number(subscription.data.price).toFixed(2) : ''}
-                </Text>
-                <Text style={[styles.rejectionText, { color: textMuted }]}>
-                  Motivo: {subscription.data?.rejection_reason || 'Comprobante no válido'}
-                </Text>
-                <View style={styles.rejectionActionsRow}>
-                  <TouchableOpacity style={[styles.rejectionActionBtn, { backgroundColor: theme.colors.orange }]} onPress={() => navigation.navigate('Suscripción')}>
-                    <Ionicons name="card-outline" size={14} color="#FFFFFF" />
-                    <Text style={styles.rejectionActionText}>Volver a suscribirme</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {hasRejectedOrder && activeRejectedOrders.map((rejOrder) => {
-              const firstItem = rejOrder.items && rejOrder.items[0];
-              const itemName = firstItem
-                ? (rejOrder.items.length > 1 ? `${firstItem.name} +${rejOrder.items.length - 1} más` : firstItem.name)
-                : 'Compra de productos';
-
-              return (
-                <View key={rejOrder.id} style={[styles.rejectionCard, { borderColor: '#FCA5A5', backgroundColor: theme.isDark ? 'rgba(127, 29, 29, 0.2)' : '#FEF2F2' }]}>
-                  <View style={[styles.rejectionHeader, { justifyContent: 'space-between' }]}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name="alert-circle" size={18} color="#EF4444" />
-                      <Text style={[styles.rejectionTitle, { color: '#B91C1C' }]}>Compra rechazada</Text>
-                    </View>
-                    <TouchableOpacity onPress={() => handleConfirmDismissOrder(rejOrder.id)} style={{ padding: 6, cursor: 'pointer', zIndex: 10 }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-                      <Ionicons name="close-circle-outline" size={20} color="#B91C1C" />
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: textMain, marginTop: 4, marginBottom: 2 }}>
-                    Producto: {itemName} (${Number(rejOrder.total).toFixed(2)})
-                  </Text>
-                  <Text style={[styles.rejectionText, { color: textMuted }]}>
-                    Motivo: {rejOrder.rejection_reason || 'Comprobante no válido'}
-                  </Text>
-                  <View style={styles.rejectionActionsRow}>
-                    <TouchableOpacity style={[styles.rejectionActionBtn, { backgroundColor: theme.colors.orange }]} onPress={() => navigation.navigate('Mis Compras')}>
-                      <Ionicons name="bag-handle-outline" size={14} color="#FFFFFF" />
-                      <Text style={styles.rejectionActionText}>Ver mis compras</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
-
-        {/* ─── Acordeón: Historial de Compras ─── */}
-        {recentOrders.length > 0 && (
-          <View style={[styles.accordionCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-            <TouchableOpacity
-              style={styles.accordionHeader}
-              onPress={() => setOrdersExpanded(v => !v)}
-              activeOpacity={0.7}
-            >
-              <View style={styles.accordionHeaderLeft}>
-                <View style={[styles.accordionIcon, { backgroundColor: theme.isDark ? '#1E293B' : '#F0FDF4' }]}>
-                  <Ionicons name="bag-handle" size={18} color="#16A34A" />
-                </View>
-                <View>
-                  <Text style={[styles.accordionTitle, { color: textMain }]}>Historial de Compras</Text>
-                  <Text style={[styles.accordionSub, { color: textMuted }]}>{recentOrders.length} pedido{recentOrders.length !== 1 ? 's' : ''}</Text>
-                </View>
-              </View>
-              <Ionicons
-                name={ordersExpanded ? 'chevron-up' : 'chevron-down'}
-                size={20}
-                color={textMuted}
-              />
-            </TouchableOpacity>
-
-            {ordersExpanded && (
-              <View style={[styles.accordionBody, { borderTopColor: cardBorder }]}>
-                {recentOrders.map((ord, idx) => {
-                  const firstItem = ord.items && ord.items[0];
-                  const rawImg = firstItem?.image;
-                  const itemImage = rawImg
-                    ? (rawImg.startsWith('http') ? rawImg : `${BASE_URL}/storage/${rawImg}`)
-                    : 'https://images.unsplash.com/photo-1593095948071-474c5cc2989d?q=80&w=800&auto=format&fit=crop';
-                  const itemName = firstItem
-                    ? (ord.items.length > 1 ? `${firstItem.name} +${ord.items.length - 1} más` : firstItem.name)
-                    : `Compra #${ord.id}`;
-                  const orderDate = ord.created_at
-                    ? new Date(ord.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
-                    : '—';
-                  const STATUS_ORDER = {
-                    pending: { label: 'Pendiente', color: '#F59E0B' },
-                    approved: { label: 'Listo p/ retirar', color: '#10B981' },
-                    processing: { label: 'Listo p/ retirar', color: '#10B981' },
-                    shipped: { label: 'Listo p/ retirar', color: '#10B981' },
-                    completed: { label: 'Retirado', color: '#16A34A' },
-                    rejected: { label: 'Rechazado', color: '#EF4444' },
-                  };
-                  const st = STATUS_ORDER[ord.status] || { label: ord.status, color: textMuted };
-
-                  return (
-                    <View
-                      key={ord.id}
-                      style={[styles.purchaseItem, idx < recentOrders.length - 1 && { borderBottomWidth: 1, borderBottomColor: cardBorder }]}
-                    >
-                      <Image source={{ uri: itemImage }} style={styles.purchaseImg} contentFit="cover" />
-                      <View style={styles.purchaseInfo}>
-                        <Text style={[styles.purchaseName, { color: textMain }]} numberOfLines={1}>{itemName}</Text>
-                        <Text style={[styles.purchaseDate, { color: textMuted }]}>{orderDate}</Text>
-                      </View>
-                      <View style={styles.purchaseRight}>
-                        <Text style={[styles.purchasePrice, { color: textMain }]}>${Number(ord.total).toFixed(2)}</Text>
-                        <View style={[styles.purchaseBadge, { backgroundColor: st.color + '22' }]}>
-                          <Text style={[styles.purchaseBadgeText, { color: st.color }]}>{st.label}</Text>
-                        </View>
-                        {(() => {
-                          const receiptUrl = resolveStorageUrl(ord.receipt_url || ord.payment_receipt);
-                          if (!receiptUrl) return null;
-                          return (
-                            <TouchableOpacity
-                              style={styles.subReceiptBadge}
-                              onPress={() => setReceiptViewerUri(receiptUrl)}
-                              activeOpacity={0.7}
-                            >
-                              <Ionicons name="document-attach-outline" size={12} color="#10B981" />
-                              <Text style={styles.subReceiptBadgeText}>Comprobante</Text>
-                            </TouchableOpacity>
-                          );
-                        })()}
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
         )}
 
         {/* ─── Acordeón: Historial de Membresías ─── */}
@@ -1024,14 +977,12 @@ export default function ProfileScreen() {
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.editModalKeyboard}
           >
+            <View style={[styles.editModalContent, { backgroundColor: theme.colors.surface }]}>
             <ScrollView
-              style={styles.editModalScroll}
-              contentContainerStyle={styles.editModalScrollContent}
+              showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-              showsVerticalScrollIndicator={false}
             >
-            <View style={[styles.editModalContent, { backgroundColor: theme.colors.surface }]}>
             <Text style={[styles.editModalTitle, { color: theme.colors.text }]}>
               Editar Perfil
             </Text>
@@ -1062,51 +1013,73 @@ export default function ProfileScreen() {
             <View style={styles.editField}>
               <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Nombre</Text>
               {editingField === 'name' ? (
-                <TextInput style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.primary }]} value={editName} onChangeText={setEditName} placeholder="Tu nombre" placeholderTextColor={theme.colors.textSecondary} autoCapitalize="words" autoFocus />
+                <TextInput
+                  style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                  value={editName}
+                  onChangeText={setEditName}
+                  placeholder="Tu nombre"
+                  placeholderTextColor={theme.colors.textSecondary}
+                  autoCapitalize="words"
+                  autoFocus
+                />
               ) : (
-                <View style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(0,0,0,0.02)' }]}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setEditingField('name')}
+                  style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                >
                   <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{editName || 'Tu nombre'}</Text>
-                  <TouchableOpacity onPress={() => setEditingField('name')} style={{ padding: 4 }}>
-                    <Ionicons name="pencil-outline" size={18} color={theme.colors.primary} />
-                  </TouchableOpacity>
-                </View>
+                  <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
+                </TouchableOpacity>
               )}
             </View>
             {user?.username && (
               <View style={styles.editField}>
                 <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Nombre de usuario</Text>
                 {editingField === 'username' ? (
-                  <View style={[styles.editInput, { borderColor: theme.colors.primary, flexDirection: 'row', alignItems: 'center' }]}>
-                    <Text style={{ color: theme.colors.primary, fontSize: 15, marginRight: 2, fontWeight: '600' }}>@</Text>
+                  <View style={[styles.editInput, { borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', flexDirection: 'row', alignItems: 'center' }]}>
+                    <Text style={{ color: theme.colors.orange, fontSize: 15, marginRight: 2, fontWeight: '600' }}>@</Text>
                     <TextInput style={{ color: theme.colors.text, fontSize: 15, flex: 1, outlineStyle: 'none' }} value={editUsername} onChangeText={setEditUsername} placeholder="usuario" placeholderTextColor={theme.colors.textSecondary} autoCapitalize="none" autoFocus />
                   </View>
                 ) : (
-                  <View style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(0,0,0,0.02)' }]}>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => setEditingField('username')}
+                    style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                  >
                     <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>@{editUsername || user.username}</Text>
-                    <TouchableOpacity onPress={() => setEditingField('username')} style={{ padding: 4 }}>
-                      <Ionicons name="pencil-outline" size={18} color={theme.colors.primary} />
-                    </TouchableOpacity>
-                  </View>
+                    <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
+                  </TouchableOpacity>
                 )}
               </View>
             )}
             <View style={styles.editField}>
               <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Email</Text>
-              <View style={[styles.editInput, { borderColor: theme.colors.border, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.05)' }]}>
+              <View style={[styles.editInput, { borderColor: theme.colors.border, justifyContent: 'center', backgroundColor: theme.isDark ? '#0F172A' : '#F1F5F9' }]}>
                 <Text style={{ color: theme.colors.textSecondary, fontSize: 15 }}>{user?.email}</Text>
               </View>
             </View>
             <View style={styles.editField}>
               <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Teléfono</Text>
               {editingField === 'phone' ? (
-                <TextInput style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.primary }]} value={editPhone} onChangeText={setEditPhone} placeholder="+593 99 999 9999" placeholderTextColor={theme.colors.textSecondary} keyboardType="phone-pad" autoFocus />
+                <TextInput
+                  style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                  value={editPhone}
+                  onChangeText={setEditPhone}
+                  placeholder="+593 99 999 9999"
+                  placeholderTextColor={theme.colors.textSecondary}
+                  keyboardType="phone-pad"
+                  autoFocus
+                />
               ) : (
-                <View style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(0,0,0,0.02)' }]}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setEditingField('phone')}
+                  style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                >
                   <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{editPhone || '+593 99 999 9999'}</Text>
-                  <TouchableOpacity onPress={() => setEditingField('phone')} style={{ padding: 4 }}>
-                    <Ionicons name="pencil-outline" size={18} color={theme.colors.primary} />
-                  </TouchableOpacity>
-                </View>
+                  <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
+                </TouchableOpacity>
               )}
             </View>
 
@@ -1196,8 +1169,8 @@ export default function ProfileScreen() {
                 {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={[styles.editModalBtnText, { color: '#FFFFFF' }]}>Guardar</Text>}
               </TouchableOpacity>
             </View>
-            </View>
             </ScrollView>
+            </View>
           </KeyboardAvoidingView>
         </View>
       </Modal>
@@ -1253,6 +1226,26 @@ export default function ProfileScreen() {
         type={confirmModalState.type}
         onClose={() => setConfirmModalState(prev => ({ ...prev, visible: false }))}
         onConfirm={confirmModalState.onConfirm}
+      />
+
+      <ReceiptUploader
+        visible={renewReceiptVisible}
+        onClose={() => setRenewReceiptVisible(false)}
+        onUpload={handleRenewReceiptUpload}
+      />
+
+      <BillingModal
+        visible={renewBillingVisible}
+        onClose={() => setRenewBillingVisible(false)}
+        onConfirm={handleConfirmRenewBilling}
+        initialData={user}
+      />
+
+      <OrderConfirmationModal
+        visible={renewConfirmVisible}
+        type="subscription"
+        onClose={() => setRenewConfirmVisible(false)}
+        onGoToOrders={() => setRenewConfirmVisible(false)}
       />
     </View>
   );
@@ -1399,10 +1392,8 @@ const styles = StyleSheet.create({
   purchaseBadgeText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
 
   editModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  editModalKeyboard: { flex: 1, justifyContent: 'flex-end' },
-  editModalScroll: { flex: 1 },
-  editModalScrollContent: { flexGrow: 1, justifyContent: 'flex-end' },
-  editModalContent: { width: '100%', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 24 },
+  editModalKeyboard: { width: '100%', maxHeight: '92%', justifyContent: 'flex-end' },
+  editModalContent: { width: '100%', maxHeight: '100%', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 24 },
   editModalTitle: { fontSize: 22, fontWeight: '800', marginBottom: 20, textAlign: 'center' },
   editPhotoSection: { alignItems: 'center', marginBottom: 24 },
   avatarWrapper: { width: 80, height: 80, position: 'relative' },
@@ -1504,11 +1495,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 16,
     width: '100%',
-    shadowColor: '#F59E0B',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 3,
   },
   expiryAlertCardTitle: {
     fontSize: 14,

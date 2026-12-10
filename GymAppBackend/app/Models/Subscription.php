@@ -232,12 +232,25 @@ class Subscription extends Model
 
     public function approve($approverId)
     {
+        $previousActive = static::where('user_id', $this->user_id)
+            ->where('id', '!=', $this->id)
+            ->where('status', 'active')
+            ->first();
+
+        $baseDate = ($previousActive && $previousActive->ends_at && $previousActive->ends_at->isFuture())
+            ? $previousActive->ends_at->copy()
+            : now();
+
+        if ($previousActive) {
+            $previousActive->update(['status' => 'expired']);
+        }
+
         $this->update([
             'status' => 'active',
             'approved_by' => $approverId,
             'approved_at' => now(),
             'starts_at' => now(),
-            'ends_at' => now()->addDays($this->getDurationMonths() * 30)
+            'ends_at' => $baseDate->addDays($this->getDurationMonths() * 30),
         ]);
     }
 
