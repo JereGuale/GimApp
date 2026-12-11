@@ -89,11 +89,16 @@ class AdminSubscriptionController extends Controller
         return response()->json($subscriptions);
     }
 
-    protected function invalidateSubscriptionCaches(): void
+    protected function invalidateSubscriptionCaches(?Subscription $subscription = null): void
     {
         \Illuminate\Support\Facades\Cache::forget('trainer_subscriptions_all');
         \Illuminate\Support\Facades\Cache::forget('admin_dashboard_metrics_v2');
         \Illuminate\Support\Facades\Cache::forget('subs_expired_checked');
+        \Illuminate\Support\Facades\Cache::forget('report_monthly_' . now()->year . '_' . now()->month);
+        if ($subscription && $subscription->starts_at) {
+            $startsAt = \Carbon\Carbon::parse($subscription->starts_at);
+            \Illuminate\Support\Facades\Cache::forget("report_monthly_{$startsAt->year}_{$startsAt->month}");
+        }
     }
 
     /**
@@ -125,7 +130,7 @@ class AdminSubscriptionController extends Controller
         // Notificar al usuario que su suscripción fue aprobada
         Notification::notifyUser($subscription, 'active');
 
-        $this->invalidateSubscriptionCaches();
+        $this->invalidateSubscriptionCaches($subscription);
 
         return response()->json([
             'message' => 'Suscripción aprobada exitosamente',
@@ -160,7 +165,7 @@ class AdminSubscriptionController extends Controller
         // Notificar al usuario que su suscripción fue rechazada
         Notification::notifyUser($subscription, 'rejected');
 
-        $this->invalidateSubscriptionCaches();
+        $this->invalidateSubscriptionCaches($subscription);
 
         return response()->json([
             'message' => 'Suscripción rechazada',
@@ -318,7 +323,7 @@ class AdminSubscriptionController extends Controller
             return $created;
         });
 
-        $this->invalidateSubscriptionCaches();
+        $this->invalidateSubscriptionCaches($subscription);
 
         return response()->json([
             'message' => 'Suscripción creada exitosamente',
@@ -350,7 +355,7 @@ class AdminSubscriptionController extends Controller
         $subscription->load(['user', 'plan']);
         Notification::notifyUser($subscription, 'active');
 
-        $this->invalidateSubscriptionCaches();
+        $this->invalidateSubscriptionCaches($subscription);
 
         return response()->json([
             'message' => 'Suscripción renovada exitosamente',
@@ -367,7 +372,7 @@ class AdminSubscriptionController extends Controller
         Notification::notifyUser($subscription, 'deleted');
         $subscription->delete();
 
-        $this->invalidateSubscriptionCaches();
+        $this->invalidateSubscriptionCaches($subscription);
 
         return response()->json([
             'message' => 'Suscripción eliminada exitosamente'
@@ -405,7 +410,7 @@ class AdminSubscriptionController extends Controller
         }
         $subscription->save();
 
-        $this->invalidateSubscriptionCaches();
+        $this->invalidateSubscriptionCaches($subscription);
 
         return response()->json([
             'message' => 'Nota administrativa actualizada',
@@ -482,7 +487,7 @@ class AdminSubscriptionController extends Controller
 
         $subscription->refresh()->load(['user', 'plan']);
 
-        $this->invalidateSubscriptionCaches();
+        $this->invalidateSubscriptionCaches($subscription);
 
         if ($subscription->user_id && (!empty($subUpdates) || !empty($userUpdates))) {
             $planChanged = array_key_exists('subscription_plan_id', $subUpdates);

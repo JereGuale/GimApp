@@ -168,6 +168,11 @@ class GigaFitApiTest extends TestCase
                 ->where('status', 'active')
                 ->exists()
         );
+
+        // Verificar que aparezca de inmediato en el reporte mensual (Membresías Vendidas)
+        $monthlyResponse = $this->getJson('/api/admin/reports/monthly?month=12&year=2026');
+        $monthlyResponse->assertOk()
+            ->assertJsonFragment(['name' => 'Paola Charcopa']);
     }
 
     public function test_admin_manual_subscription_rejects_duplicate_client_email(): void

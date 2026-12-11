@@ -333,9 +333,9 @@ export default function Reports() {
   const [dailySubmitting, setDailySubmitting] = useState(false);
 
   // Load Monthly Report
-  const fetchMonthlyReport = async (month, year, background = false) => {
+  const fetchMonthlyReport = async (month, year, background = false, skipCache = false) => {
     const key = `${month}_${year}`;
-    const cached = reportsCache.monthly[key];
+    const cached = !skipCache ? reportsCache.monthly[key] : null;
     if (cached) {
       setMonthlySubs(cached.data);
       setMonthlyTotal(cached.total);
@@ -345,7 +345,7 @@ export default function Reports() {
     }
     setError('');
     try {
-      const res = await apiFetch(`/admin/reports/monthly?month=${month}&year=${year}`);
+      const res = await apiFetch(`/admin/reports/monthly?month=${month}&year=${year}`, { skipCache });
       const data = res.data || [];
       const total = res.total || 0;
       reportsCache.monthly[key] = { data, total };
@@ -455,9 +455,10 @@ export default function Reports() {
   // Filter monthly subscriptions list by search input
   const filteredSubs = monthlySubs.filter((sub) => {
     const term = monthlySearch.toLowerCase();
-    const userName = (sub.user?.name || '').toLowerCase();
+    const userName = (sub.user?.name || sub.billing_name || '').toLowerCase();
+    const userEmail = (sub.user?.email || sub.billing_email || '').toLowerCase();
     const planName = (sub.plan?.name || '').toLowerCase();
-    return userName.includes(term) || planName.includes(term);
+    return userName.includes(term) || userEmail.includes(term) || planName.includes(term);
   });
 
   // Calculate paginated slice
@@ -1245,7 +1246,7 @@ export default function Reports() {
             notes: manualSubNotes.trim() || null
           };
 
-      await apiFetch('/admin/subscriptions/create', {
+      const createRes = await apiFetch('/admin/subscriptions/create', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
@@ -1253,12 +1254,46 @@ export default function Reports() {
       if (manualSubTab !== 'registrado') {
         clearApiCache('/admin/users');
       }
+      clearApiCache('/admin/reports');
+      clearApiCache('/admin/subscriptions');
       reportsCache.monthly = {};
       reportsCache.metrics = null;
+
+      let targetMonth = selectedMonth;
+      let targetYear = selectedYear;
+      const createdSub = createRes?.subscription;
+      if (createdSub?.starts_at) {
+        const startDateObj = new Date(createdSub.starts_at);
+        if (!Number.isNaN(startDateObj.getTime())) {
+          targetMonth = startDateObj.getMonth() + 1;
+          targetYear = startDateObj.getFullYear();
+        }
+      } else if (manualSubStartDate) {
+        const [yStr, mStr] = manualSubStartDate.split('-');
+        const parsedY = parseInt(yStr, 10);
+        const parsedM = parseInt(mStr, 10);
+        if (!Number.isNaN(parsedM) && !Number.isNaN(parsedY)) {
+          targetMonth = parsedM;
+          targetYear = parsedY;
+        }
+      }
+
+      if (targetMonth !== selectedMonth) setSelectedMonth(targetMonth);
+      if (targetYear !== selectedYear) setSelectedYear(targetYear);
+
+      if (createdSub && targetMonth === selectedMonth && targetYear === selectedYear) {
+        const nextSubs = [createdSub, ...monthlySubs.filter((item) => item.id !== createdSub.id)];
+        const nextTotal = nextSubs.reduce((sum, item) => sum + Number(item.price || 0), 0);
+        setMonthlySubs(nextSubs);
+        setMonthlyTotal(nextTotal);
+        reportsCache.monthly[`${targetMonth}_${targetYear}`] = { data: nextSubs, total: nextTotal };
+      }
+
+      fetchMonthlyReport(targetMonth, targetYear, true, true);
       setManualSubSuccess('¡Membresía creada y activada exitosamente!');
       setTimeout(() => {
         setManualSubModalOpen(false);
-        fetchMonthlyReport(selectedMonth, selectedYear);
+        fetchMonthlyReport(targetMonth, targetYear, true, true);
       }, 1200);
     } catch (err) {
       setManualSubError(err.message || 'El usuario ya tiene una membresía activa o no se pudo crear.');
@@ -1519,7 +1554,7 @@ export default function Reports() {
                             const isReminderEligible = status.type === 'expired' || status.type === 'expiring';
                             return (
                               <tr key={sub.id}>
-                                <td>{renderUserCell(sub.user)}</td>
+                                <td>{renderUserCell(sub.user || (sub.billing_name ? { name: sub.billing_name, email: sub.billing_email } : null))}</td>
                                 <td style={{ fontWeight: 600 }}>
                                   <div>{sub.plan?.name || sub.plan_id}</div>
                                   {sub.notes && (

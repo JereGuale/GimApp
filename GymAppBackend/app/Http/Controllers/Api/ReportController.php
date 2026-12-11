@@ -131,33 +131,29 @@ class ReportController extends Controller
 
     public function monthly(Request $request)
     {
-        $month = $request->query('month', Carbon::now()->month);
-        $year = $request->query('year', Carbon::now()->year);
+        $month = (int) $request->query('month', Carbon::now()->month);
+        $year = (int) $request->query('year', Carbon::now()->year);
 
-        $cacheKey = "report_monthly_{$year}_{$month}";
-        $result = Cache::remember($cacheKey, 60, function () use ($month, $year) {
-            $subscriptions = Subscription::with(['user', 'plan'])
-                ->whereMonth('starts_at', $month)
-                ->whereYear('starts_at', $year)
-                ->orderBy('starts_at', 'desc')
-                ->get();
+        $subscriptions = Subscription::with(['user', 'plan'])
+            ->whereMonth('starts_at', $month)
+            ->whereYear('starts_at', $year)
+            ->orderBy('starts_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->get();
 
-            foreach ($subscriptions as $sub) {
-                if (empty($sub->billing_phone)) {
-                    $sub->billing_phone = $sub->resolved_phone;
-                }
-                if ($sub->user && empty($sub->user->phone) && !empty($sub->resolved_phone)) {
-                    $sub->user->phone = $sub->resolved_phone;
-                }
+        foreach ($subscriptions as $sub) {
+            if (empty($sub->billing_phone)) {
+                $sub->billing_phone = $sub->resolved_phone;
             }
+            if ($sub->user && empty($sub->user->phone) && !empty($sub->resolved_phone)) {
+                $sub->user->phone = $sub->resolved_phone;
+            }
+        }
 
-            return [
-                'data' => $subscriptions,
-                'total' => $subscriptions->sum('price')
-            ];
-        });
-
-        return response()->json($result);
+        return response()->json([
+            'data' => $subscriptions,
+            'total' => $subscriptions->sum('price')
+        ]);
     }
 
     public function deleteDaily($id)
