@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch, API_BASE_URL } from '../api/client';
+import { apiFetch, API_BASE_URL, clearApiCache } from '../api/client';
 import { 
   AlertTriangle, 
   CheckCircle2, 
@@ -1207,8 +1207,6 @@ export default function Reports() {
       return;
     }
 
-    let finalUserId = null;
-
     if (manualSubTab === 'registrado') {
       if (!selectedUserId || !selectedUser) {
         setManualSubError('Debes buscar y seleccionar un usuario registrado de la lista.');
@@ -1218,44 +1216,10 @@ export default function Reports() {
         setManualSubError(`El usuario "${selectedUser.name}" ya cuenta con una membresía activa (${selectedUser.active_subscription_plan || 'Plan Activo'}). No puede registrar otra membresía.`);
         return;
       }
-      finalUserId = selectedUserId;
     } else {
       // Pestaña: Nuevo Cliente (Sin App)
       if (!newClientName.trim()) {
         setManualSubError('Debes ingresar el nombre completo del cliente.');
-        return;
-      }
-
-      setSubmittingManualSub(true);
-      try {
-        const tempId = Date.now();
-        const randomNum = Math.floor(Math.random() * 1000);
-        // El backend valida que username tenga un máximo de 10 caracteres (alpha_dash)
-        const timePart = tempId.toString(36).slice(-5);
-        const randPart = Math.floor(1000 + Math.random() * 9000).toString();
-        const generatedUsername = `u${timePart}${randPart}`.toLowerCase(); // exactamente 10 caracteres
-        const generatedEmail = newClientEmail.trim() || `cliente_${tempId}_${randomNum}@gimnasio.com`;
-        
-        const regRes = await apiFetch('/register', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: newClientName.trim().slice(0, 40),
-            username: generatedUsername,
-            email: generatedEmail,
-            password: 'gym12345678',
-            password_confirmation: 'gym12345678',
-            phone: newClientPhone.trim() || null
-          })
-        });
-
-        if (!regRes || !regRes.user || !regRes.user.id) {
-          throw new Error('No se pudo registrar el nuevo cliente en el sistema.');
-        }
-
-        finalUserId = regRes.user.id;
-      } catch (err) {
-        setSubmittingManualSub(false);
-        setManualSubError(err.message || 'Error al registrar al cliente externo.');
         return;
       }
     }
@@ -1263,17 +1227,32 @@ export default function Reports() {
     setSubmittingManualSub(true);
 
     try {
+      const payload = manualSubTab === 'registrado'
+        ? {
+            user_id: parseInt(selectedUserId),
+            subscription_plan_id: parseInt(selectedPlanId),
+            starts_at: manualSubStartDate || null,
+            ends_at: manualSubEndDate || null,
+            notes: manualSubNotes.trim() || null
+          }
+        : {
+            client_name: newClientName.trim(),
+            client_phone: newClientPhone.trim() || null,
+            client_email: newClientEmail.trim() || null,
+            subscription_plan_id: parseInt(selectedPlanId),
+            starts_at: manualSubStartDate || null,
+            ends_at: manualSubEndDate || null,
+            notes: manualSubNotes.trim() || null
+          };
+
       await apiFetch('/admin/subscriptions/create', {
         method: 'POST',
-        body: JSON.stringify({
-          user_id: parseInt(finalUserId),
-          subscription_plan_id: parseInt(selectedPlanId),
-          starts_at: manualSubStartDate || null,
-          ends_at: manualSubEndDate || null,
-          notes: manualSubNotes.trim() || null
-        })
+        body: JSON.stringify(payload)
       });
 
+      if (manualSubTab !== 'registrado') {
+        clearApiCache('/admin/users');
+      }
       reportsCache.monthly = {};
       reportsCache.metrics = null;
       setManualSubSuccess('¡Membresía creada y activada exitosamente!');

@@ -27,6 +27,7 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/register/request-code', [AuthController::class, 'requestRegistrationCode']);
 
 Route::post('/auth/google', [AuthController::class, 'googleAuth']);
+Route::get('/auth/google/callback', [AuthController::class, 'googleCallback']);
 
 Route::post('/password/request-reset', [PasswordResetController::class, 'requestReset']);
 Route::post('/password/verify-code', [PasswordResetController::class, 'verifyCode']);

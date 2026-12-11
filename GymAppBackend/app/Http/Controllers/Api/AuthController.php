@@ -143,6 +143,94 @@ class AuthController extends Controller
         ]);
     }
 
+    public function googleCallback(Request $request)
+    {
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GigaFit Gym - Autenticación</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0b0f14;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      text-align: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 360px;
+      width: 100%;
+      background: #131922;
+      border: 1px solid #232d3b;
+      border-radius: 16px;
+      padding: 24px;
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #94a3b8; margin: 0 0 18px; }
+    a.btn {
+      display: inline-block;
+      background: #f97316;
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Volviendo a GigaFit Gym...</h1>
+    <p id="status">Completando el inicio de sesión con Google.</p>
+    <a id="fallback" class="btn" href="gymapp://auth/google" style="display:none;">Abrir GigaFit Gym</a>
+  </div>
+  <script>
+    (function () {
+      var hash = window.location.hash ? window.location.hash.substring(1) : '';
+      var search = window.location.search ? window.location.search.substring(1) : '';
+      var hashParams = new URLSearchParams(hash);
+      var searchParams = new URLSearchParams(search);
+      var state = hashParams.get('state') || searchParams.get('state') || '';
+
+      var targetBase = 'gymapp://auth/google';
+      if (state.indexOf('mobile_redirect:') === 0) {
+        var parts = state.split(':');
+        var candidate = parts.slice(2).join(':');
+        if (/^(gymapp|exp):\/\/[a-zA-Z0-9._\-\/:]*$/i.test(candidate)) {
+          targetBase = candidate;
+        }
+      }
+
+      var suffix = hash ? ('#' + hash) : (search ? ('?' + search) : '');
+      var targetUrl = targetBase + suffix;
+
+      var fallback = document.getElementById('fallback');
+      fallback.href = targetUrl;
+      fallback.style.display = 'inline-block';
+
+      try {
+        window.location.replace(targetUrl);
+      } catch (e) {
+        window.location.href = targetUrl;
+      }
+    })();
+  </script>
+</body>
+</html>
+HTML;
+
+        return response($html, 200)->header('Content-Type', 'text/html; charset=utf-8');
+    }
+
     public function googleAuth(Request $request)
     {
         $idToken = $request->input('id_token') ?: $request->input('token');

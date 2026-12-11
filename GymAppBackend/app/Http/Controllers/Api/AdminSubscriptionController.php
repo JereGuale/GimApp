@@ -174,29 +174,49 @@ class AdminSubscriptionController extends Controller
     public function create(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'user_id' => 'required|exists:users,id',
+            'user_id' => 'required_without:client_name|nullable|exists:users,id',
+            'client_name' => 'required_without:user_id|nullable|string|max:100',
+            'client_phone' => 'nullable|string|max:40',
+            'client_email' => 'nullable|email|max:255',
             'subscription_plan_id' => 'required|exists:subscription_plans,id',
             'starts_at' => 'nullable|date',
             'ends_at' => 'nullable|date',
             'notes' => 'nullable|string'
+        ], [
+            'user_id.required_without' => 'Debes seleccionar un usuario o ingresar el nombre del nuevo cliente.',
+            'client_name.required_without' => 'Debes ingresar el nombre completo del cliente.',
+            'client_email.email' => 'El correo electrónico ingresado no tiene un formato válido.',
+            'subscription_plan_id.required' => 'Debes seleccionar un plan de suscripción.',
+            'subscription_plan_id.exists' => 'El plan de suscripción seleccionado no existe.',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
-        // Verificar si el usuario ya tiene una suscripción activa vigente
-        $existingSubscription = Subscription::where('user_id', $request->user_id)
-            ->where('status', 'active')
-            ->where(function ($q) {
-                $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
-            })
-            ->first();
+        $clientEmail = trim((string) $request->input('client_email', ''));
+        if (!$request->filled('user_id') && $clientEmail !== '') {
+            if (\App\Models\User::where('email', $clientEmail)->exists()) {
+                return response()->json([
+                    'message' => 'Ya existe un cliente registrado con ese correo electrónico. Búscalo en la pestaña "Usuario Registrado".'
+                ], 422);
+            }
+        }
 
-        if ($existingSubscription) {
-            return response()->json([
-                'message' => 'El usuario ya tiene una suscripción activa'
-            ], 400);
+        if ($request->filled('user_id')) {
+            // Verificar si el usuario ya tiene una suscripción activa vigente
+            $existingSubscription = Subscription::where('user_id', $request->user_id)
+                ->where('status', 'active')
+                ->where(function ($q) {
+                    $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
+                })
+                ->first();
+
+            if ($existingSubscription) {
+                return response()->json([
+                    'message' => 'El usuario ya tiene una suscripción activa'
+                ], 400);
+            }
         }
 
         $plan = \App\Models\SubscriptionPlan::findOrFail($request->subscription_plan_id);
@@ -207,9 +227,6 @@ class AdminSubscriptionController extends Controller
         elseif ($duration === 'semiannual') { $months = 6; }
         elseif ($duration === 'annual' || $duration === 'yearly') { $months = 12; }
         elseif (is_numeric($duration)) { $months = (int)$duration; }
-
-        $user = \App\Models\User::find($request->user_id);
-        $userPhone = $user?->phone ?? \App\Models\Order::where('user_id', $request->user_id)->whereNotNull('billing_phone')->latest()->value('billing_phone');
 
         $note = trim($request->input('notes', ''));
 
@@ -224,40 +241,82 @@ class AdminSubscriptionController extends Controller
             $endsAt = \Carbon\Carbon::parse($request->input('ends_at'))->endOfDay();
         }
 
-        $subData = [
-            'user_id' => $request->user_id,
-            'subscription_plan_id' => $plan->id,
-            'status' => 'active',
-            'payment_method' => 'manual', // Indicar que fue creada manualmente
-            'price' => $plan->price,
-            'approved_by' => $request->user()->id,
-            'approved_at' => now(),
-            'starts_at' => $startsAt,
-            'ends_at' => $endsAt,
-            'billing_name' => $user?->name,
-            'billing_email' => $user?->email,
-            'billing_phone' => $userPhone,
-        ];
+        $adminId = $request->user()->id;
 
-        if (!empty($note)) {
-            if (\Illuminate\Support\Facades\Schema::hasColumn('subscriptions', 'notes')) {
-                $subData['notes'] = $note;
-            }
-            $subData['billing_address'] = '[NOTA]: ' . $note;
-        }
+        $subscription = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $plan, $clientEmail, $note, $startsAt, $endsAt, $adminId) {
+            if ($request->filled('user_id')) {
+                $user = \App\Models\User::findOrFail($request->user_id);
+                $userPhone = $user->phone ?? \App\Models\Order::where('user_id', $user->id)->whereNotNull('billing_phone')->latest()->value('billing_phone');
+            } else {
+                $clientName = trim((string) $request->input('client_name'));
+                $clientPhone = trim((string) $request->input('client_phone', '')) ?: null;
 
-        $subscription = Subscription::create($subData);
+                do {
+                    $username = 'u' . base_convert((string) (time() % 100000000), 10, 36) . random_int(1000, 9999);
+                } while (\App\Models\User::where('username', $username)->exists());
 
-        if (!empty($note)) {
-            // Guardado garantizado directo por si el create filtró atributos
-            try {
-                if (\Illuminate\Support\Facades\Schema::hasColumn('subscriptions', 'notes')) {
-                    $subscription->notes = $note;
+                $emailToStore = $clientEmail;
+                if ($emailToStore === '') {
+                    do {
+                        $emailToStore = 'cliente_' . time() . '_' . random_int(1000, 9999) . '@gimnasio.com';
+                    } while (\App\Models\User::where('email', $emailToStore)->exists());
                 }
-            } catch (\Exception $e) {}
-            $subscription->billing_address = '[NOTA]: ' . $note;
-            $subscription->save();
-        }
+
+                $user = \App\Models\User::create([
+                    'name' => mb_substr($clientName, 0, 100),
+                    'username' => $username,
+                    'email' => $emailToStore,
+                    'password' => \Illuminate\Support\Str::random(24),
+                    'role' => 'user',
+                    'phone' => $clientPhone,
+                    'is_active' => true,
+                ]);
+
+                $userRole = \App\Models\Role::where('name', 'user')->first();
+                if ($userRole) {
+                    $user->assignRole($userRole);
+                }
+
+                $userPhone = $clientPhone;
+            }
+
+            $subData = [
+                'user_id' => $user->id,
+                'subscription_plan_id' => $plan->id,
+                'status' => 'active',
+                'payment_method' => 'manual', // Indicar que fue creada manualmente
+                'price' => $plan->price,
+                'approved_by' => $adminId,
+                'approved_at' => now(),
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+                'billing_name' => $user->name,
+                'billing_email' => $user->email,
+                'billing_phone' => $userPhone,
+            ];
+
+            if (!empty($note)) {
+                if (\Illuminate\Support\Facades\Schema::hasColumn('subscriptions', 'notes')) {
+                    $subData['notes'] = $note;
+                }
+                $subData['billing_address'] = '[NOTA]: ' . $note;
+            }
+
+            $created = Subscription::create($subData);
+
+            if (!empty($note)) {
+                // Guardado garantizado directo por si el create filtró atributos
+                try {
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('subscriptions', 'notes')) {
+                        $created->notes = $note;
+                    }
+                } catch (\Exception $e) {}
+                $created->billing_address = '[NOTA]: ' . $note;
+                $created->save();
+            }
+
+            return $created;
+        });
 
         $this->invalidateSubscriptionCaches();
 
