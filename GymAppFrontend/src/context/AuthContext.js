@@ -91,27 +91,20 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    console.log('[AuthContext] logout() called');
-    try {
-      const pushToken = await AsyncStorage.getItem('@expo_push_token');
-      if (pushToken && token) {
-        await NotificationAPI.unregisterDeviceToken(pushToken, token);
-      }
-    } catch (error) {
-      console.warn('[AuthContext] Error unregistering push token:', error);
-    }
-    try {
-      console.log('[AuthContext] Starting AsyncStorage cleanup...');
-      await AsyncStorage.multiRemove(['token', 'user', '@expo_push_token']);
-      console.log('[AuthContext] AsyncStorage cleanup completed');
-    } catch (error) {
-      console.error('[AuthContext] Error cleaning AsyncStorage:', error);
-    }
-    console.log('[AuthContext] Setting token and user to null...');
+    const currentToken = token;
     setToken(null);
     setUser(null);
     setLoading(false);
-    console.log('[AuthContext] logout() completed');
+
+    try {
+      const pushToken = await AsyncStorage.getItem('@expo_push_token');
+      await AsyncStorage.multiRemove(['token', 'user', '@expo_push_token']);
+      if (pushToken && currentToken) {
+        NotificationAPI.unregisterDeviceToken(pushToken, currentToken).catch(() => {});
+      }
+    } catch (error) {
+      console.error('[AuthContext] Error during logout cleanup:', error);
+    }
   };
 
   const updateUser = async (updatedUser) => {

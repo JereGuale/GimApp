@@ -40,6 +40,7 @@ export default function ProfileScreen() {
 
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
+  const editModalScrollRef = useRef(null);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const [authModalVisible, setAuthModalVisible] = useState(false);
@@ -241,7 +242,7 @@ export default function ProfileScreen() {
       message: '¿Estás seguro de que deseas cerrar tu sesión?',
       showCancel: true,
       cancelText: 'Cancelar',
-      confirmText: 'Sí, cerrar sesión',
+      confirmText: 'Sí, salir',
       isDestructive: true,
       type: 'warning',
       onConfirm: async () => {
@@ -999,11 +1000,14 @@ export default function ProfileScreen() {
       >
         <View style={[styles.editModalOverlay, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 8) }]}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
             style={styles.editModalKeyboard}
           >
             <View style={[styles.editModalContent, { backgroundColor: theme.colors.surface }]}>
             <ScrollView
+              ref={editModalScrollRef}
+              contentContainerStyle={{ paddingBottom: 20 }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -1143,35 +1147,38 @@ export default function ProfileScreen() {
                 paddingBottom: 4
               }}>
                 <>
-                  <Text style={{ color: theme.colors.textSecondary, fontSize: 13, marginBottom: 12 }}>
+                  <Text style={{ color: theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280', fontSize: 13, marginBottom: 12 }}>
                     Usa al menos 8 caracteres y confirma la nueva contraseña.
                   </Text>
                     <TextInput
-                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, marginBottom: 10 }]}
+                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', marginBottom: 10 }]}
                       value={currentPassword}
                       onChangeText={setCurrentPassword}
                       placeholder="Contraseña actual"
-                      placeholderTextColor={theme.colors.textSecondary}
+                      placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
                       secureTextEntry
                       autoCapitalize="none"
+                      onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
                     />
                     <TextInput
-                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, marginBottom: 10 }]}
+                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', marginBottom: 10 }]}
                       value={newPassword}
                       onChangeText={setNewPassword}
                       placeholder="Nueva contraseña"
-                      placeholderTextColor={theme.colors.textSecondary}
+                      placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
                       secureTextEntry
                       autoCapitalize="none"
+                      onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
                     />
                     <TextInput
-                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, marginBottom: 10 }]}
+                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', marginBottom: 10 }]}
                       value={passwordConfirmation}
                       onChangeText={setPasswordConfirmation}
                       placeholder="Confirmar nueva contraseña"
-                      placeholderTextColor={theme.colors.textSecondary}
+                      placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
                       secureTextEntry
                       autoCapitalize="none"
+                      onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
                     />
                     <TouchableOpacity
                       style={[styles.editModalBtn, { flex: 0, backgroundColor: theme.colors.orange, alignSelf: 'stretch', marginBottom: 8 }]}

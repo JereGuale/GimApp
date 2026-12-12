@@ -37,7 +37,23 @@ export function NotificationProvider({ children }) {
     const checkedLastResponseRef = useRef(false);
 
     const ensureLocalNotificationPermission = useCallback(async () => {
-        if (Platform.OS === 'web') return false;
+        if (Platform.OS === 'web') {
+            if (typeof window === 'undefined' || !('Notification' in window)) return false;
+            if (window.Notification.permission === 'granted') {
+                hasPermissionRef.current = true;
+                return true;
+            }
+            if (window.Notification.permission === 'default') {
+                try {
+                    const result = await window.Notification.requestPermission();
+                    hasPermissionRef.current = result === 'granted';
+                    return hasPermissionRef.current;
+                } catch {
+                    return false;
+                }
+            }
+            return false;
+        }
         try {
             if (Platform.OS === 'android') {
                 await Notifications.setNotificationChannelAsync(LOCAL_NOTIFICATION_CHANNEL_ID, {
@@ -62,9 +78,9 @@ export function NotificationProvider({ children }) {
     }, []);
 
     const registerPushToken = useCallback(async () => {
-        if (Platform.OS === 'web' || !user || !token) return;
+        if (!user || !token) return;
         const granted = await ensureLocalNotificationPermission();
-        if (!granted) return;
+        if (!granted || Platform.OS === 'web') return;
 
         try {
             const projectId =
@@ -91,7 +107,32 @@ export function NotificationProvider({ children }) {
     }, [user, token, ensureLocalNotificationPermission]);
 
     const presentLocalNotifications = useCallback(async (items) => {
-        if (Platform.OS === 'web' || !items || items.length === 0) return;
+        if (!items || items.length === 0) return;
+        if (Platform.OS === 'web') {
+            if (typeof window === 'undefined' || !('Notification' in window)) return;
+            if (window.Notification.permission !== 'granted') return;
+            for (const item of items) {
+                try {
+                    const browserNotification = new window.Notification(item.title || 'GigaFit Gym', {
+                        body: item.message || 'Tienes una nueva notificación.',
+                        icon: '/icon-192.png',
+                        tag: `gigafit-${item.id}`,
+                    });
+                    browserNotification.onclick = () => {
+                        window.focus();
+                        navigateFromNotification({
+                            notificationId: item.id,
+                            type: item.type,
+                            ...(item.data || {}),
+                        });
+                        browserNotification.close();
+                    };
+                } catch {
+                    // Ignore browser notification errors
+                }
+            }
+            return;
+        }
         const granted = hasPermissionRef.current || (await ensureLocalNotificationPermission());
         if (!granted) return;
 

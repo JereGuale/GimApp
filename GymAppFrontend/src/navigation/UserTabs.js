@@ -160,6 +160,18 @@ export default function UserTabs() {
                 <Ionicons name="home-outline" size={size} color={color} />
               ),
               title: 'Inicio',
+              headerTitle: () => (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <ExpoImage
+                    source={require('../../assets/images/gigafit-gym-logo.png')}
+                    style={{ width: 36, height: 36, borderRadius: 8 }}
+                    contentFit="contain"
+                  />
+                  <Text style={{ fontWeight: '800', fontSize: 17, color: theme.colors.text }}>
+                    Inicio
+                  </Text>
+                </View>
+              ),
             }}
           />
           <Tab.Screen

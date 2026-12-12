@@ -106,7 +106,12 @@ export default function CustomAlertModal({
                 onPress={onClose} 
                 activeOpacity={0.8}
               >
-                <Text style={[styles.btnTextSecondary, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  style={[styles.btnTextSecondary, { color: isDark ? '#94A3B8' : '#64748B' }]}
+                >
                   {cancelText}
                 </Text>
               </TouchableOpacity>
@@ -124,7 +129,12 @@ export default function CustomAlertModal({
               onPress={onConfirm ? onConfirm : onClose} 
               activeOpacity={0.85}
             >
-              <Text style={styles.btnTextPrimary}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+                style={styles.btnTextPrimary}
+              >
                 {confirmText}
               </Text>
             </TouchableOpacity>
@@ -195,11 +205,12 @@ const styles = StyleSheet.create({
   },
   btn: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   btnSecondary: {
     borderWidth: 1.5,
@@ -216,9 +227,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     letterSpacing: 0.2,
+    textAlign: 'center',
   },
   btnTextSecondary: {
     fontSize: 15,
     fontWeight: '700',
+    textAlign: 'center',
   },
 });

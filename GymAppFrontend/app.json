@@ -20,6 +20,11 @@
       }
     },
     "web": {
+      "favicon": "./assets/images/gigafit-gym-icon.png",
+      "name": "GigaFit Gym",
+      "shortName": "GigaFit",
+      "themeColor": "#0B0F14",
+      "backgroundColor": "#0B0F14",
       "viewport": "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0",
       "bundler": "metro"
     },

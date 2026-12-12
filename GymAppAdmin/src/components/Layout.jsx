@@ -72,6 +72,8 @@ export default function Layout({ children }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationFilter, setNotificationFilter] = useState('all');
   const notificationPopoverRef = useRef(null);
+  const notificationsInitializedRef = useRef(false);
+  const seenNotificationIdsRef = useRef(new Set());
 
   const currentItem = allNavItems.find(n => n.to === location.pathname);
   const pageTitle = currentItem?.label || 'Panel';
@@ -82,8 +84,47 @@ export default function Layout({ children }) {
       const next = Array.isArray(data) ? data : [];
       setNotifications(next);
       setUnreadCount(next.filter(notification => !notification.read_at).length);
+
+      if (!notificationsInitializedRef.current) {
+        next.forEach(item => seenNotificationIdsRef.current.add(item.id));
+        notificationsInitializedRef.current = true;
+      } else {
+        const newlyArrived = next.filter(
+          item => !item.read_at && !seenNotificationIdsRef.current.has(item.id)
+        );
+        next.forEach(item => seenNotificationIdsRef.current.add(item.id));
+        if (
+          newlyArrived.length > 0 &&
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          window.Notification.permission === 'granted'
+        ) {
+          for (const item of newlyArrived) {
+            try {
+              const browserNotice = new window.Notification(item.title || 'GigaFit Gym Admin', {
+                body: item.message || 'Nueva actividad en el panel.',
+                icon: '/gigafit-gym-logo.png',
+                tag: `gigafit-admin-${item.id}`,
+              });
+              browserNotice.onclick = () => {
+                window.focus();
+                navigate(item.type === 'order_request' || item.type?.includes('order') ? '/pedidos' : '/suscripciones');
+                browserNotice.close();
+              };
+            } catch {
+              // Ignore browser notification error
+            }
+          }
+        }
+      }
     } catch (error) {
       console.error('No se pudieron cargar las notificaciones:', error);
+    }
+  }, [navigate]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'default') {
+      window.Notification.requestPermission().catch(() => {});
     }
   }, []);
 

@@ -1,0 +1,16 @@
+{
+  "name": "GigaFit Gym — Panel Admin",
+  "short_name": "GigaFit Admin",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0F172A",
+  "background_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/gigafit-gym-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

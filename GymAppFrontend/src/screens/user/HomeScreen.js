@@ -12,10 +12,11 @@ import {
   Platform,
   Linking,
   RefreshControl,
+  BackHandler,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { CategoryService, BannerService, API_URL, PersistentCache } from '../../services/api';
@@ -30,6 +31,7 @@ export default function HomeScreen() {
   const { theme } = useTheme();
   const { token } = useAuth();
   const navigation = useNavigation();
+  const isFocused = useIsFocused();
   const { width: winWidth, isSmallScreen } = useResponsive();
 
   // Responsive sizing
@@ -130,6 +132,42 @@ export default function HomeScreen() {
   const [sortBy, setSortBy] = useState('default'); // 'default' | 'price_asc' | 'price_desc'
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const catalogSearchInputRef = useRef(null);
+  const [exitPromptVisible, setExitPromptVisible] = useState(false);
+  const lastBackPressRef = useRef(0);
+  const exitTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !isFocused) return undefined;
+
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showFullCatalog) {
+        setShowFullCatalog(false);
+        setSearchText('');
+        return true;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+        setExitPromptVisible(false);
+        BackHandler.exitApp();
+        return true;
+      }
+
+      lastBackPressRef.current = now;
+      setExitPromptVisible(true);
+      if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = setTimeout(() => {
+        setExitPromptVisible(false);
+      }, 2000);
+      return true;
+    });
+
+    return () => {
+      subscription.remove();
+      if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+    };
+  }, [isFocused, showFullCatalog]);
 
   // Mantener foco del teclado al cambiar de la pantalla de inicio al catalogo
   useEffect(() => {
@@ -713,6 +751,7 @@ export default function HomeScreen() {
 
   // ── LANDING PAGE VIEW ──
   return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
     <ScrollView
       style={[styles.container, { backgroundColor: theme.colors.background }]}
       contentContainerStyle={styles.scrollContent}
@@ -930,6 +969,24 @@ export default function HomeScreen() {
         </View>
       </View>
     </ScrollView>
+    {exitPromptVisible && (
+      <View
+        pointerEvents="none"
+        style={[
+          styles.exitToast,
+          {
+            backgroundColor: theme.isDark ? '#141821' : '#FFFFFF',
+            borderColor: '#FF6A1A',
+          },
+        ]}
+      >
+        <Ionicons name="exit-outline" size={16} color="#FF6A1A" />
+        <Text style={[styles.exitToastText, { color: theme.colors.text }]}>
+          Haz clic nuevamente para salir
+        </Text>
+      </View>
+    )}
+    </View>
   );
 }
 
@@ -1429,5 +1486,26 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontWeight: 'bold',
     fontSize: 14,
+  },
+  exitToast: {
+    position: 'absolute',
+    bottom: 96,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 99,
+    borderWidth: 1.5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  exitToastText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

@@ -27,6 +27,21 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
     `;
     document.head.appendChild(style);
   }
+  if (!document.getElementById('pwa-manifest-link')) {
+    const manifestLink = document.createElement('link');
+    manifestLink.id = 'pwa-manifest-link';
+    manifestLink.rel = 'manifest';
+    manifestLink.href = '/manifest.json';
+    document.head.appendChild(manifestLink);
+
+    const appleIcon = document.createElement('link');
+    appleIcon.rel = 'apple-touch-icon';
+    appleIcon.href = '/apple-touch-icon.png';
+    document.head.appendChild(appleIcon);
+  }
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
 }
 
 export default function App() {
