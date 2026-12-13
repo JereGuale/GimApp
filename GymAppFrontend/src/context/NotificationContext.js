@@ -35,6 +35,8 @@ export function NotificationProvider({ children }) {
     const pushRegisteredRef = useRef(false);
     const handledResponseIdRef = useRef(null);
     const checkedLastResponseRef = useRef(false);
+    const pendingDeleteIdsRef = useRef(new Set());
+    const mutationEpochRef = useRef(0);
 
     const ensureLocalNotificationPermission = useCallback(async () => {
         if (Platform.OS === 'web') {
@@ -169,11 +171,16 @@ export function NotificationProvider({ children }) {
 
     const fetchNotifications = useCallback(async (silent = false) => {
         if (!user || !token) return;
+        const requestEpoch = mutationEpochRef.current;
         if (!silent) setLoading(true);
         try {
             const result = await NotificationAPI.getNotifications(token);
             if (result.success) {
-                const list = Array.isArray(result.data) ? result.data : [];
+                if (requestEpoch !== mutationEpochRef.current) {
+                    return;
+                }
+                const rawList = Array.isArray(result.data) ? result.data : [];
+                const list = rawList.filter(n => !pendingDeleteIdsRef.current.has(n.id));
                 setNotifications(list);
                 // Update unread count from data
                 const unread = list.filter(n => !n.read_at).length;
@@ -220,16 +227,53 @@ export function NotificationProvider({ children }) {
     }, []);
 
     const deleteNotification = useCallback(async (notificationId) => {
-        const result = await NotificationAPI.deleteNotification(notificationId);
-        if (result.success) {
-            setNotifications(prev => {
-                const next = prev.filter(n => n.id !== notificationId);
-                const unread = next.filter(n => !n.read_at).length;
-                setUnreadCount(unread);
-                return next;
-            });
+        mutationEpochRef.current += 1;
+        pendingDeleteIdsRef.current.add(notificationId);
+
+        let previous = [];
+        setNotifications(prev => {
+            previous = prev;
+            const next = prev.filter(n => n.id !== notificationId);
+            setUnreadCount(next.filter(n => !n.read_at).length);
+            return next;
+        });
+
+        try {
+            const result = await NotificationAPI.deleteNotification(notificationId);
+            if (!result.success) {
+                setNotifications(previous);
+                setUnreadCount(previous.filter(n => !n.read_at).length);
+            }
+            return result;
+        } finally {
+            pendingDeleteIdsRef.current.delete(notificationId);
         }
-        return result;
+    }, []);
+
+    const deleteBulkNotifications = useCallback(async (ids = []) => {
+        if (!Array.isArray(ids) || ids.length === 0) return { success: true };
+        const idSet = new Set(ids);
+        mutationEpochRef.current += 1;
+        ids.forEach(id => pendingDeleteIdsRef.current.add(id));
+
+        let previous = [];
+        setNotifications(prev => {
+            previous = prev;
+            const next = prev.filter(n => !idSet.has(n.id));
+            setUnreadCount(next.filter(n => !n.read_at).length);
+            return next;
+        });
+
+        try {
+            const result = await NotificationAPI.deleteBulkNotifications(ids);
+            if (!result.success) {
+                setNotifications(previous);
+                setUnreadCount(previous.filter(n => !n.read_at).length);
+            }
+            return result;
+        } finally {
+            ids.forEach(id => pendingDeleteIdsRef.current.delete(id));
+        }
     }, []);
 
     const handleNotificationResponse = useCallback((response) => {
@@ -326,7 +370,8 @@ export function NotificationProvider({ children }) {
             fetchUnreadCount,
             markAsRead,
             markAllAsRead,
-            deleteNotification
+            deleteNotification,
+            deleteBulkNotifications
         }}>
             {children}
         </NotificationContext.Provider>

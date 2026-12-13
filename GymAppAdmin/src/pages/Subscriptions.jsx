@@ -305,9 +305,8 @@ export default function Subscriptions() {
   const handleOpenEditClient = (sub) => {
     const formatForDateInput = (val) => {
       if (!val) return '';
-      if (typeof val === 'string') {
-        const match = val.match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+      if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+        return val.trim();
       }
       try {
         const d = new Date(val);
@@ -818,16 +817,6 @@ export default function Subscriptions() {
         <p className="subscriptions-page-desc">
           Controla los ingresos, pagos y vigencias de las membresías de los clientes en tiempo real.
         </p>
-        <button 
-          type="button" 
-          className="btn-refresh-subs" 
-          onClick={fetchSubs} 
-          disabled={loading}
-          title="Actualizar datos"
-        >
-          <RefreshCw size={15} className={loading ? "spin" : ""} />
-          <span>Actualizar</span>
-        </button>
       </div>
 
       {/* Priority summary */}
@@ -1271,40 +1260,6 @@ export default function Subscriptions() {
             <div className="modal-split-container">
               {/* Left Pane: Preview */}
               <div className="modal-split-preview">
-                <div className="modal-preview-header">
-                  <span className="modal-preview-title">Visualización del Comprobante</span>
-                  <div className="modal-zoom-controls">
-                    <button
-                      type="button"
-                      onClick={() => setZoom(prev => Math.max(prev - 0.2, 0.5))}
-                      title="Zoom Out"
-                    >
-                      <ZoomOut size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setZoom(1); setRotation(0); }}
-                      title="Restablecer"
-                      className="zoom-reset-btn"
-                    >
-                      100%
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setZoom(prev => Math.min(prev + 0.2, 3))}
-                      title="Zoom In"
-                    >
-                      <ZoomIn size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRotation(prev => prev + 90)}
-                      title="Rotar 90°"
-                    >
-                      <RotateCw size={15} />
-                    </button>
-                  </div>
-                </div>
                 <div className="modal-image-viewport">
                   {getReceiptUrl(receiptModal) ? (
                     <img
@@ -1320,15 +1275,47 @@ export default function Subscriptions() {
                       }}
                     />
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', color: 'var(--text-secondary)', gap: 12 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', color: 'rgba(255,255,255,0.7)', gap: 12 }}>
                       <AlertTriangle size={48} />
                       <p style={{ margin: 0 }}>No hay comprobante disponible</p>
                     </div>
                   )}
                 </div>
-                <div style={{ display: 'none', flexDirection: 'column', alignItems: 'center', padding: 40, color: 'var(--text-secondary)', gap: 12 }}>
+                <div style={{ display: 'none', flexDirection: 'column', alignItems: 'center', padding: 40, color: 'rgba(255,255,255,0.7)', gap: 12 }}>
                   <AlertTriangle size={48} />
                   <p style={{ margin: 0, fontSize: 14 }}>No se pudo cargar el comprobante</p>
+                </div>
+
+                <div className="modal-zoom-controls">
+                  <button
+                    type="button"
+                    onClick={() => setZoom(prev => Math.max(prev - 0.25, 0.5))}
+                    title="Reducir"
+                  >
+                    <ZoomOut size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setZoom(1); setRotation(0); }}
+                    title="Restablecer"
+                    className="zoom-reset-btn"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoom(prev => Math.min(prev + 0.25, 3))}
+                    title="Ampliar"
+                  >
+                    <ZoomIn size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRotation(prev => prev + 90)}
+                    title="Rotar 90°"
+                  >
+                    <RotateCw size={16} />
+                  </button>
                 </div>
               </div>
 
@@ -2071,14 +2058,39 @@ Estamos validando tu comprobante de pago para activar tu membresía de inmediato
                     <span>Fechas de la Membresía</span>
                   </span>
                   {(() => {
-                    if (!editClientModal.starts_at || !editClientModal.ends_at) return null;
-                    const d1 = new Date(editClientModal.starts_at + 'T00:00:00');
+                    if (!editClientModal.ends_at) return null;
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
                     const d2 = new Date(editClientModal.ends_at + 'T00:00:00');
-                    const diffDays = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
-                    if (diffDays < 0) return <span style={{ fontSize: 11, color: '#dc2626', fontWeight: 600 }}>⚠️ Fecha inválida</span>;
+                    if (editClientModal.starts_at) {
+                      const d1 = new Date(editClientModal.starts_at + 'T00:00:00');
+                      if (d2 < d1) {
+                        return <span style={{ fontSize: 11, color: '#dc2626', fontWeight: 600 }}>⚠️ Fecha inválida</span>;
+                      }
+                    }
+                    const daysRemaining = Math.round((d2 - today) / (1000 * 60 * 60 * 24));
+                    if (daysRemaining < 0) {
+                      return (
+                        <span style={{ fontSize: 11.5, color: '#dc2626', fontWeight: 600, background: 'rgba(220,38,38,0.08)', border: '1px solid rgba(220,38,38,0.2)', padding: '2px 8px', borderRadius: 6 }}>
+                          Vencida hace {Math.abs(daysRemaining)} {Math.abs(daysRemaining) === 1 ? 'día' : 'días'}
+                        </span>
+                      );
+                    }
+                    const isMilestone = [7, 5, 3, 1].includes(daysRemaining);
+                    const label = daysRemaining === 0
+                      ? 'Vence hoy'
+                      : `${daysRemaining} ${daysRemaining === 1 ? 'día restante' : 'días restantes'}`;
                     return (
-                      <span style={{ fontSize: 11.5, color: 'var(--primary)', fontWeight: 600, background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', padding: '2px 8px', borderRadius: 6 }}>
-                        {diffDays} días de vigencia
+                      <span style={{
+                        fontSize: 11.5,
+                        color: isMilestone ? '#d97706' : 'var(--primary)',
+                        fontWeight: 600,
+                        background: isMilestone ? 'rgba(245,158,11,0.12)' : 'rgba(37,99,235,0.08)',
+                        border: isMilestone ? '1px solid rgba(245,158,11,0.35)' : '1px solid rgba(37,99,235,0.2)',
+                        padding: '2px 8px',
+                        borderRadius: 6
+                      }}>
+                        {label}
                       </span>
                     );
                   })()}

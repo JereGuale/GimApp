@@ -125,6 +125,26 @@ export const NotificationAPI = {
     },
 
     /**
+     * Delete multiple notifications at once
+     */
+    async deleteBulkNotifications(ids = []) {
+        try {
+            const headers = await getAuthHeaders();
+            const response = await axios.delete(
+                `${API_URL}/notifications`,
+                { headers, data: { ids } }
+            );
+            return { success: true, data: response.data };
+        } catch (error) {
+            console.error('Error bulk deleting notifications:', error.response?.data || error.message);
+            return {
+                success: false,
+                error: error.response?.data?.message || 'Error al eliminar notificaciones'
+            };
+        }
+    },
+
+    /**
      * Register Expo push token with the backend
      */
     async registerDeviceToken(pushToken, platform, tokenOverride = null) {

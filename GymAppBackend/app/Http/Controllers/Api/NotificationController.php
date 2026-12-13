@@ -84,6 +84,36 @@ class NotificationController extends Controller
     }
 
     /**
+     * Delete multiple or all notifications for the authenticated user
+     */
+    public function destroyBulk(Request $request)
+    {
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'all' => ['nullable', 'boolean'],
+        ]);
+
+        $query = Notification::where('user_id', $request->user()->id);
+
+        if (!empty($validated['ids'])) {
+            $query->whereIn('id', $validated['ids']);
+        } elseif (empty($validated['all'])) {
+            return response()->json([
+                'message' => 'Debes indicar las notificaciones a eliminar',
+                'deleted_count' => 0,
+            ], 422);
+        }
+
+        $deleted = $query->delete();
+
+        return response()->json([
+            'message' => 'Notificaciones eliminadas',
+            'deleted_count' => $deleted,
+        ]);
+    }
+
+    /**
      * Register or reassign an Expo push token for the authenticated user
      */
     public function registerDeviceToken(Request $request)

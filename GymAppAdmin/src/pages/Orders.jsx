@@ -706,9 +706,14 @@ export default function Orders() {
         <div className="modal-overlay" onClick={() => setReceiptModal(null)}>
           <div className="premium-order-modal" onClick={e => e.stopPropagation()}>
             <div className="premium-order-modal-header">
-              <div>
-                <h3 className="order-receipt-modal-title">Validación de Pago</h3>
-                <p className="order-receipt-modal-subtitle">Cliente: {receiptModal.user?.name || 'Cliente'}</p>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <div className="order-modal-header-icon">
+                  <Package size={20} />
+                </div>
+                <div>
+                  <h3 className="order-receipt-modal-title">Verificación de Pago</h3>
+                  <p className="order-receipt-modal-subtitle">Valida el comprobante para procesar el pedido</p>
+                </div>
               </div>
               <button className="btn btn--ghost" style={{ padding: 6, borderRadius: '50%' }} onClick={() => setReceiptModal(null)}>
                 <X size={18} />
@@ -734,6 +739,14 @@ export default function Orders() {
                     title="Reducir"
                   >
                     <ZoomOut size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="order-receipt-control-btn order-receipt-zoom-label"
+                    onClick={() => { setZoom(1); setRotation(0); }}
+                    title="Restablecer"
+                  >
+                    {Math.round(zoom * 100)}%
                   </button>
                   <button 
                     type="button" 

@@ -450,6 +450,66 @@
   color: #fff;
 }
 
+.admin-notification-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-notification-select-all,
+.admin-notification-delete-selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.admin-notification-select-all {
+  color: var(--text-secondary);
+}
+
+.admin-notification-select-all:hover {
+  color: var(--text);
+}
+
+.admin-notification-delete-selected {
+  color: #dc2626;
+}
+
+.admin-notification-delete-selected:hover {
+  opacity: 0.82;
+}
+
+.admin-notification-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.admin-notification-checkbox.is-checked {
+  color: var(--primary);
+}
+
+.admin-notification-item--selected {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, 0.06);
+}
+
 .admin-notification-mark-all {
   display: inline-flex;
   align-items: center;

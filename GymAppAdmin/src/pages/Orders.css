@@ -310,6 +310,18 @@
   justify-content: center;
 }
 
+.order-modal-header-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background-color: rgba(37, 99, 235, 0.1);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .order-receipt-modal-title {
   margin: 0;
   font-size: 16px;
@@ -338,6 +350,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 12px 12px 68px;
+  box-sizing: border-box;
   overflow: hidden;
   min-height: 300px;
 }
@@ -352,7 +366,7 @@
 
 .order-receipt-controls-overlay {
   position: absolute;
-  bottom: 16px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.85);
@@ -382,6 +396,13 @@
 .order-receipt-control-btn:hover {
   background: rgba(255, 255, 255, 0.15);
   color: #fff;
+}
+
+.order-receipt-zoom-label {
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
 }
 
 .order-verification-details-pane {

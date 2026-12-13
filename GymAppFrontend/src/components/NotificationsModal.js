@@ -85,10 +85,12 @@ export default function NotificationsModal({ visible, onClose }) {
     markAsRead,
     markAllAsRead,
     deleteNotification,
+    deleteBulkNotifications,
   } = useNotifications();
 
   const [activeFilter, setActiveFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
 
   const animValue = useRef(new Animated.Value(0)).current;
 
@@ -139,6 +141,41 @@ export default function NotificationsModal({ visible, onClose }) {
     return { today, earlier };
   }, [filteredNotifications]);
 
+  useEffect(() => {
+    const validIds = new Set(notifications.map(n => n.id));
+    setSelectedIds(prev => prev.filter(id => validIds.has(id)));
+  }, [notifications]);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allFilteredSelected = filteredNotifications.length > 0 && filteredNotifications.every(n => selectedSet.has(n.id));
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => (
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    ));
+  };
+
+  const toggleSelectAll = () => {
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredNotifications.map(n => n.id));
+      setSelectedIds(prev => prev.filter(id => !filteredSet.has(id)));
+    } else {
+      const merged = new Set([...selectedIds, ...filteredNotifications.map(n => n.id)]);
+      setSelectedIds(Array.from(merged));
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.length === 0) return;
+    const idsToDelete = [...selectedIds];
+    setSelectedIds([]);
+    if (deleteBulkNotifications) {
+      deleteBulkNotifications(idsToDelete);
+    } else {
+      idsToDelete.forEach(id => deleteNotification(id));
+    }
+  };
+
   const handleCardPress = (notification) => {
     if (!notification.read_at) {
       markAsRead(notification.id);
@@ -185,6 +222,7 @@ export default function NotificationsModal({ visible, onClose }) {
 
   const renderCard = (notification) => {
     const isUnread = !notification.read_at;
+    const isSelected = selectedSet.has(notification.id);
     const { accent, icon } = getNotificationMeta(notification.type);
 
     return (
@@ -195,13 +233,30 @@ export default function NotificationsModal({ visible, onClose }) {
         style={[
           styles.card,
           {
-            borderColor: isUnread ? `${accent}66` : borderColor,
-            backgroundColor: isUnread
-              ? (isDark ? `${accent}16` : `${accent}0D`)
-              : cardReadBg,
+            borderColor: isSelected
+              ? BRAND_ORANGE
+              : (isUnread ? `${accent}66` : borderColor),
+            backgroundColor: isSelected
+              ? (isDark ? 'rgba(255,106,26,0.14)' : 'rgba(255,106,26,0.08)')
+              : (isUnread
+                ? (isDark ? `${accent}16` : `${accent}0D`)
+                : cardReadBg),
           },
         ]}
       >
+        <TouchableOpacity
+          onPress={() => toggleSelect(notification.id)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 8 }}
+          accessibilityLabel={isSelected ? 'Deseleccionar notificación' : 'Seleccionar notificación'}
+          style={styles.checkboxBtn}
+        >
+          <Ionicons
+            name={isSelected ? 'checkbox' : 'square-outline'}
+            size={18}
+            color={isSelected ? BRAND_ORANGE : textSecondary}
+          />
+        </TouchableOpacity>
+
         <View style={[styles.cardIconBox, { backgroundColor: `${accent}20` }]}>
           <Ionicons name={icon} size={20} color={accent} />
         </View>
@@ -393,11 +448,36 @@ export default function NotificationsModal({ visible, onClose }) {
               })}
             </ScrollView>
 
-            {unreadCount > 0 && (
-              <TouchableOpacity onPress={markAllAsRead} style={styles.markAllBtn}>
-                <Ionicons name="checkmark-done-outline" size={15} color={BRAND_ORANGE} />
-                <Text style={styles.markAllText}>Marcar todas como leídas</Text>
-              </TouchableOpacity>
+            {(filteredNotifications.length > 0 || unreadCount > 0) && (
+              <View style={styles.bulkBar}>
+                {filteredNotifications.length > 0 && (
+                  <TouchableOpacity onPress={toggleSelectAll} style={styles.selectAllBtn}>
+                    <Ionicons
+                      name={allFilteredSelected ? 'checkbox' : 'square-outline'}
+                      size={15}
+                      color={allFilteredSelected ? BRAND_ORANGE : textSecondary}
+                    />
+                    <Text style={[styles.selectAllText, { color: allFilteredSelected ? BRAND_ORANGE : textSecondary }]}>
+                      {allFilteredSelected ? 'Deseleccionar' : 'Seleccionar todo'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                <View style={styles.bulkRightActions}>
+                  {selectedIds.length > 0 && (
+                    <TouchableOpacity onPress={handleDeleteSelected} style={styles.deleteSelectedBtn}>
+                      <Ionicons name="trash-outline" size={14} color="#EF4444" />
+                      <Text style={styles.deleteSelectedText}>Eliminar ({selectedIds.length})</Text>
+                    </TouchableOpacity>
+                  )}
+                  {unreadCount > 0 && (
+                    <TouchableOpacity onPress={markAllAsRead} style={styles.markAllBtn}>
+                      <Ionicons name="checkmark-done-outline" size={15} color={BRAND_ORANGE} />
+                      <Text style={styles.markAllText}>Marcar leídas</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
             )}
           </View>
 
@@ -575,13 +655,51 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
   },
+  bulkBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 2,
+  },
+  selectAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 2,
+  },
+  selectAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  bulkRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginLeft: 'auto',
+  },
+  deleteSelectedBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 2,
+  },
+  deleteSelectedText: {
+    color: '#EF4444',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  checkboxBtn: {
+    paddingTop: 2,
+    alignSelf: 'flex-start',
+  },
   markAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-end',
     gap: 5,
-    paddingHorizontal: 16,
-    paddingTop: 2,
+    paddingVertical: 2,
   },
   markAllText: {
     color: BRAND_ORANGE,

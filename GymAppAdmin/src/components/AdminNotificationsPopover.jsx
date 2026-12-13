@@ -3,10 +3,12 @@ import {
   Bell,
   BellOff,
   CheckCheck,
+  CheckSquare,
   ChevronRight,
   CreditCard,
   RefreshCw,
   ShoppingBag,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -67,9 +69,11 @@ export default function AdminNotificationsPopover({
   onMarkAllRead,
   onNotificationClick,
   onRemove,
+  onRemoveBulk,
   onClose,
 }) {
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -105,6 +109,41 @@ export default function AdminNotificationsPopover({
     return { today, earlier };
   }, [filtered]);
 
+  useEffect(() => {
+    const validIds = new Set(notifications.map(n => n.id));
+    setSelectedIds(prev => prev.filter(id => validIds.has(id)));
+  }, [notifications]);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allFilteredSelected = filtered.length > 0 && filtered.every(n => selectedSet.has(n.id));
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => (
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    ));
+  };
+
+  const toggleSelectAll = () => {
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filtered.map(n => n.id));
+      setSelectedIds(prev => prev.filter(id => !filteredSet.has(id)));
+    } else {
+      const merged = new Set([...selectedIds, ...filtered.map(n => n.id)]);
+      setSelectedIds(Array.from(merged));
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.length === 0) return;
+    const idsToDelete = [...selectedIds];
+    setSelectedIds([]);
+    if (onRemoveBulk) {
+      onRemoveBulk(idsToDelete);
+    } else {
+      idsToDelete.forEach(id => onRemove(id));
+    }
+  };
+
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
@@ -116,12 +155,13 @@ export default function AdminNotificationsPopover({
 
   const renderCard = (notification) => {
     const isUnread = !notification.read_at;
+    const isSelected = selectedSet.has(notification.id);
     const { Icon, color, actionLabel } = getPresentation(notification.type);
 
     return (
       <div
         key={notification.id}
-        className={`admin-notification-item ${isUnread ? 'admin-notification-item--unread' : 'admin-notification-item--read'}`}
+        className={`admin-notification-item ${isUnread ? 'admin-notification-item--unread' : 'admin-notification-item--read'} ${isSelected ? 'admin-notification-item--selected' : ''}`}
         style={{ '--notification-accent': color }}
         role="button"
         tabIndex={0}
@@ -133,6 +173,19 @@ export default function AdminNotificationsPopover({
           }
         }}
       >
+        <button
+          type="button"
+          className={`admin-notification-checkbox ${isSelected ? 'is-checked' : ''}`}
+          aria-label={isSelected ? 'Deseleccionar notificación' : 'Seleccionar notificación'}
+          title={isSelected ? 'Deseleccionar' : 'Seleccionar'}
+          onClick={(event) => {
+            event.stopPropagation();
+            toggleSelect(notification.id);
+          }}
+        >
+          {isSelected ? <CheckSquare size={15} /> : <Square size={15} />}
+        </button>
+
         <div className="admin-notification-icon">
           <Icon size={18} />
         </div>
@@ -230,11 +283,33 @@ export default function AdminNotificationsPopover({
           ))}
         </div>
 
-        {unreadCount > 0 && (
-          <button type="button" className="admin-notification-mark-all" onClick={onMarkAllRead}>
-            <CheckCheck size={14} />
-            <span>Marcar todas como leídas</span>
-          </button>
+        {(unreadCount > 0 || filtered.length > 0) && (
+          <div className="admin-notification-bulk-bar">
+            {filtered.length > 0 && (
+              <button type="button" className="admin-notification-select-all" onClick={toggleSelectAll}>
+                {allFilteredSelected ? <CheckSquare size={14} /> : <Square size={14} />}
+                <span>{allFilteredSelected ? 'Deseleccionar' : 'Seleccionar todo'}</span>
+              </button>
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  className="admin-notification-delete-selected"
+                  onClick={handleDeleteSelected}
+                >
+                  <Trash2 size={13} />
+                  <span>Eliminar ({selectedIds.length})</span>
+                </button>
+              )}
+              {unreadCount > 0 && (
+                <button type="button" className="admin-notification-mark-all" onClick={onMarkAllRead}>
+                  <CheckCheck size={14} />
+                  <span>Marcar leídas</span>
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </div>
 

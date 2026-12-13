@@ -74,14 +74,22 @@ export default function Layout({ children }) {
   const notificationPopoverRef = useRef(null);
   const notificationsInitializedRef = useRef(false);
   const seenNotificationIdsRef = useRef(new Set());
+  const pendingDeleteIdsRef = useRef(new Set());
+  const notificationEpochRef = useRef(0);
 
   const currentItem = allNavItems.find(n => n.to === location.pathname);
   const pageTitle = currentItem?.label || 'Panel';
 
   const loadNotifications = useCallback(async () => {
+    const requestEpoch = notificationEpochRef.current;
     try {
       const data = await apiFetch('/notifications');
-      const next = Array.isArray(data) ? data : [];
+      if (requestEpoch !== notificationEpochRef.current) {
+        return;
+      }
+      const next = (Array.isArray(data) ? data : []).filter(
+        item => !pendingDeleteIdsRef.current.has(item.id)
+      );
       setNotifications(next);
       setUnreadCount(next.filter(notification => !notification.read_at).length);
 
@@ -207,9 +215,12 @@ export default function Layout({ children }) {
   };
 
   const removeNotification = async (id) => {
+    notificationEpochRef.current += 1;
+    pendingDeleteIdsRef.current.add(id);
     const previous = notifications;
-    setNotifications(current => current.filter(notification => notification.id !== id));
-    setUnreadCount(current => Math.max(0, current - (previous.find(notification => notification.id === id)?.read_at ? 0 : 1)));
+    const nextList = previous.filter(notification => notification.id !== id);
+    setNotifications(nextList);
+    setUnreadCount(nextList.filter(notification => !notification.read_at).length);
 
     try {
       await apiFetch(`/notifications/${id}`, { method: 'DELETE' });
@@ -217,6 +228,33 @@ export default function Layout({ children }) {
       setNotifications(previous);
       setUnreadCount(previous.filter(notification => !notification.read_at).length);
       console.error('No se pudo eliminar la notificación:', error);
+    } finally {
+      pendingDeleteIdsRef.current.delete(id);
+    }
+  };
+
+  const removeBulkNotifications = async (ids) => {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    const idSet = new Set(ids);
+    notificationEpochRef.current += 1;
+    ids.forEach(id => pendingDeleteIdsRef.current.add(id));
+
+    const previous = notifications;
+    const nextList = previous.filter(notification => !idSet.has(notification.id));
+    setNotifications(nextList);
+    setUnreadCount(nextList.filter(notification => !notification.read_at).length);
+
+    try {
+      await apiFetch('/notifications', {
+        method: 'DELETE',
+        body: JSON.stringify({ ids }),
+      });
+    } catch (error) {
+      setNotifications(previous);
+      setUnreadCount(previous.filter(notification => !notification.read_at).length);
+      console.error('No se pudieron eliminar las notificaciones:', error);
+    } finally {
+      ids.forEach(id => pendingDeleteIdsRef.current.delete(id));
     }
   };
 
@@ -342,6 +380,7 @@ export default function Layout({ children }) {
                 onMarkAllRead={markAllNotificationsAsRead}
                 onNotificationClick={handleNotificationClick}
                 onRemove={removeNotification}
+                onRemoveBulk={removeBulkNotifications}
                 onClose={() => setNotificationsOpen(false)}
               />
             )}

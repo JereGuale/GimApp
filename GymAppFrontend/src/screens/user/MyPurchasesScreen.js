@@ -4,7 +4,6 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    FlatList,
     TouchableOpacity,
     ActivityIndicator,
     RefreshControl,
@@ -376,13 +375,13 @@ export default function MyPurchasesScreen() {
                             </Text>
                         </View>
                     ) : (
-                        <FlatList
-                            data={filteredOrders}
-                            keyExtractor={(item) => String(item.id)}
-                            renderItem={({ item }) => renderOrderCard(item)}
-                            scrollEnabled={false}
-                            contentContainerStyle={styles.listContent}
-                        />
+                        <View style={styles.listContent}>
+                            {filteredOrders.map((item) => (
+                                <React.Fragment key={String(item.id)}>
+                                    {renderOrderCard(item)}
+                                </React.Fragment>
+                            ))}
+                        </View>
                     )}
                 </View>
             </ScrollView>
@@ -431,9 +430,9 @@ export default function MyPurchasesScreen() {
 }
 
 const styles = StyleSheet.create({
-    rootContainer: { flex: 1 },
-    container: { flex: 1 },
-    content: { padding: 16, paddingBottom: 140, gap: 14 },
+    rootContainer: { flex: 1, minHeight: 0 },
+    container: { flex: 1, minHeight: 0 },
+    content: { padding: 16, paddingBottom: 140, gap: 14, flexGrow: 1 },
     centered: { flex: 1, alignItems: "center", justifyContent: "center" },
     loadingText: { marginTop: 10, fontSize: 14, fontWeight: "600" },
 

@@ -54,6 +54,9 @@ export default function ProfileScreen() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [saving, setSaving] = useState(false);
   const [photoKey, setPhotoKey] = useState(Date.now());
@@ -773,7 +776,7 @@ export default function ProfileScreen() {
                     Aviso de Vencimiento
                   </Text>
                   <Text style={[styles.expiryAlertCardText, { color: theme.isDark ? '#FDE68A' : '#92400E' }]}>
-                    ⚠️ Tu membresía está próxima a vencer ({getDaysRemaining() === 0 ? 'vence hoy' : getDaysRemaining() === 1 ? 'queda 1 día' : `quedan ${getDaysRemaining()} días`}). Renueva a tiempo tu plan.
+                    Tu membresía está próxima a vencer ({getDaysRemaining() === 0 ? 'vence hoy' : getDaysRemaining() === 1 ? 'queda 1 día' : `quedan ${getDaysRemaining()} días`}). Renueva a tiempo tu plan.
                   </Text>
                 </View>
               </View>
@@ -1150,38 +1153,78 @@ export default function ProfileScreen() {
                   <Text style={{ color: theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280', fontSize: 13, marginBottom: 12 }}>
                     Usa al menos 8 caracteres y confirma la nueva contraseña.
                   </Text>
-                    <TextInput
-                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', marginBottom: 10 }]}
-                      value={currentPassword}
-                      onChangeText={setCurrentPassword}
-                      placeholder="Contraseña actual"
-                      placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
-                      secureTextEntry
-                      autoCapitalize="none"
-                      onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
-                    />
-                    <TextInput
-                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', marginBottom: 10 }]}
-                      value={newPassword}
-                      onChangeText={setNewPassword}
-                      placeholder="Nueva contraseña"
-                      placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
-                      secureTextEntry
-                      autoCapitalize="none"
-                      onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
-                    />
-                    <TextInput
-                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', marginBottom: 10 }]}
-                      value={passwordConfirmation}
-                      onChangeText={setPasswordConfirmation}
-                      placeholder="Confirmar nueva contraseña"
-                      placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
-                      secureTextEntry
-                      autoCapitalize="none"
-                      onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
-                    />
+                    {[
+                      {
+                        key: 'current',
+                        value: currentPassword,
+                        onChange: setCurrentPassword,
+                        placeholder: 'Contraseña actual',
+                        visible: showCurrentPassword,
+                        onToggle: () => setShowCurrentPassword(v => !v),
+                      },
+                      {
+                        key: 'new',
+                        value: newPassword,
+                        onChange: setNewPassword,
+                        placeholder: 'Nueva contraseña',
+                        visible: showNewPassword,
+                        onToggle: () => setShowNewPassword(v => !v),
+                      },
+                      {
+                        key: 'confirm',
+                        value: passwordConfirmation,
+                        onChange: setPasswordConfirmation,
+                        placeholder: 'Confirmar nueva contraseña',
+                        visible: showConfirmPassword,
+                        onToggle: () => setShowConfirmPassword(v => !v),
+                      },
+                    ].map((field) => (
+                      <View
+                        key={field.key}
+                        style={[
+                          styles.editInputRow,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC',
+                            marginBottom: 10,
+                          },
+                        ]}
+                      >
+                        <TextInput
+                          style={[styles.editInput, { flex: 1, color: theme.colors.text, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}
+                          value={field.value}
+                          onChangeText={field.onChange}
+                          placeholder={field.placeholder}
+                          placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
+                          secureTextEntry={!field.visible}
+                          autoCapitalize="none"
+                          onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
+                        />
+                        <TouchableOpacity
+                          onPress={field.onToggle}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          accessibilityLabel={field.visible ? 'Ocultar contraseña' : 'Ver contraseña'}
+                          style={{ paddingLeft: 8 }}
+                        >
+                          <Ionicons
+                            name={field.visible ? 'eye-off-outline' : 'eye-outline'}
+                            size={20}
+                            color={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
                     <TouchableOpacity
-                      style={[styles.editModalBtn, { flex: 0, backgroundColor: theme.colors.orange, alignSelf: 'stretch', marginBottom: 8 }]}
+                      style={{
+                        backgroundColor: theme.colors.orange,
+                        alignSelf: 'stretch',
+                        minHeight: 48,
+                        paddingVertical: 14,
+                        borderRadius: 12,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 8,
+                      }}
                       onPress={handleChangePassword}
                       disabled={passwordSaving}
                     >
@@ -1436,6 +1479,7 @@ const styles = StyleSheet.create({
   editField: { marginBottom: 16 },
   editLabel: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
   editInput: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, fontWeight: '500' },
+  editInputRow: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
   editModalBtns: { flexDirection: 'row', gap: 12, marginTop: 8 },
   editModalBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   editModalBtnText: { fontSize: 15, fontWeight: '700' },

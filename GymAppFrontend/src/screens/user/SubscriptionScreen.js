@@ -327,7 +327,7 @@ export default function SubscriptionScreen() {
                 Aviso de Vencimiento
               </Text>
               <Text style={[styles.expiryAlertMessage, { color: theme.isDark ? '#FDE68A' : '#92400E' }]}>
-                ⚠️ Tu membresía está próxima a vencer ({daysRemaining === 0 ? 'vence hoy' : daysRemaining === 1 ? 'queda 1 día' : `quedan ${daysRemaining} días`}). Renueva a tiempo tu plan.
+                Tu membresía está próxima a vencer ({daysRemaining === 0 ? 'vence hoy' : daysRemaining === 1 ? 'queda 1 día' : `quedan ${daysRemaining} días`}). Renueva a tiempo tu plan.
               </Text>
             </View>
           </View>
