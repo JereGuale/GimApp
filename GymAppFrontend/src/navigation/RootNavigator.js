@@ -3,8 +3,6 @@ import { createStackNavigator } from '@react-navigation/stack';
 import { Animated, Easing, Platform, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
-import LoginScreen from '../screens/auth/LoginScreen';
-import RegisterScreen from '../screens/auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import UserTabs from './UserTabs';
 import CartScreen from '../screens/user/CartScreen';
@@ -94,11 +92,11 @@ export default function RootNavigator() {
             options={{ presentation: 'transparentModal', animationEnabled: false }}
           />
           {!user && (
-            <>
-              <Stack.Screen name="Login" component={LoginScreen} />
-              <Stack.Screen name="Register" component={RegisterScreen} />
-              <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
-            </>
+            <Stack.Screen
+              name="ForgotPassword"
+              component={ForgotPasswordScreen}
+              options={{ title: 'Recuperar contraseña' }}
+            />
           )}
         </Stack.Navigator>
       )}

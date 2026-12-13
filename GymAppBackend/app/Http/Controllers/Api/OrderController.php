@@ -129,13 +129,14 @@ class OrderController extends Controller
             $ext = $receiptFile->getClientOriginalExtension() ?: 'jpg';
             $fileName = 'order_' . $id . '_' . time() . '_' . uniqid() . '.' . $ext;
             $filePath = 'order_receipts/' . $fileName;
-            $path = $supabase->uploadFile($receiptFile, $filePath);
+            $path = $supabase->uploadPrivateFile($receiptFile, $filePath);
         }
 
         if (!$path) {
             // Delete old local receipt if exists
-            if ($order->payment_receipt && strpos($order->payment_receipt, 'http') !== 0 && Storage::disk('public')->exists($order->payment_receipt)) {
-                Storage::disk('public')->delete($order->payment_receipt);
+            $rawOld = $order->getRawOriginal('payment_receipt');
+            if ($rawOld && strpos($rawOld, 'http') !== 0 && !SupabaseStorage::isPrivateRef($rawOld) && Storage::disk('public')->exists($rawOld)) {
+                Storage::disk('public')->delete($rawOld);
             }
             // Store new local receipt
             $path = $receiptFile->store('order_receipts', 'public');
@@ -310,8 +311,9 @@ class OrderController extends Controller
         $order = Order::findOrFail($id);
 
         // Delete payment receipt if it is stored locally
-        if ($order->payment_receipt && strpos($order->payment_receipt, 'http') !== 0 && Storage::disk('public')->exists($order->payment_receipt)) {
-            Storage::disk('public')->delete($order->payment_receipt);
+        $rawReceipt = $order->getRawOriginal('payment_receipt');
+        if ($rawReceipt && strpos($rawReceipt, 'http') !== 0 && !SupabaseStorage::isPrivateRef($rawReceipt) && Storage::disk('public')->exists($rawReceipt)) {
+            Storage::disk('public')->delete($rawReceipt);
         }
 
         $order->delete();

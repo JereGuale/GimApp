@@ -4,11 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Notification;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\URL;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -204,5 +207,208 @@ class GigaFitApiTest extends TestCase
         $this->assertStringContainsString('text/html', (string) $response->headers->get('Content-Type'));
         $response->assertSee('gymapp://auth/google', false);
         $response->assertSee('mobile_redirect:', false);
+    }
+
+    public function test_client_cannot_access_or_modify_another_clients_resources(): void
+    {
+        $clientA = User::factory()->create(['role' => 'user', 'email' => 'clienteA@gigafit.test']);
+        $clientB = User::factory()->create(['role' => 'user', 'email' => 'clienteB@gigafit.test']);
+        $plan = SubscriptionPlan::create([
+            'name' => 'Plan Mensual',
+            'description' => 'Mensual',
+            'price' => 25.00,
+            'duration' => 'monthly',
+            'status' => 'active',
+        ]);
+        $category = Category::create(['name' => 'Suplementos']);
+        $product = Product::create([
+            'name' => 'Proteína Test',
+            'description' => '1 kg',
+            'price' => 30.00,
+            'category_id' => $category->id,
+            'stock' => 10,
+            'status' => 'active',
+        ]);
+
+        $subA = Subscription::create([
+            'user_id' => $clientA->id,
+            'subscription_plan_id' => $plan->id,
+            'status' => 'pending',
+            'payment_method' => 'transfer',
+            'price' => 25.00,
+        ]);
+        $subB = Subscription::create([
+            'user_id' => $clientB->id,
+            'subscription_plan_id' => $plan->id,
+            'status' => 'active',
+            'payment_method' => 'transfer',
+            'price' => 25.00,
+            'starts_at' => now()->subDays(2),
+            'ends_at' => now()->addDays(28),
+        ]);
+
+        $orderA = Order::create([
+            'user_id' => $clientA->id,
+            'status' => 'pending',
+            'payment_method' => 'transfer',
+            'total' => 30.00,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'shipping_method' => 'local',
+        ]);
+        $orderB = Order::create([
+            'user_id' => $clientB->id,
+            'status' => 'pending',
+            'payment_method' => 'transfer',
+            'total' => 30.00,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'shipping_method' => 'local',
+        ]);
+
+        $notifA = Notification::create([
+            'user_id' => $clientA->id,
+            'type' => 'subscription_updated',
+            'title' => 'Aviso Cliente A',
+            'message' => 'Solo Cliente A',
+        ]);
+        $notifB = Notification::create([
+            'user_id' => $clientB->id,
+            'type' => 'subscription_updated',
+            'title' => 'Aviso Confidencial Cliente B',
+            'message' => 'Dato privado B',
+        ]);
+
+        Sanctum::actingAs($clientA);
+
+        $this->getJson('/api/home')
+            ->assertOk()
+            ->assertJsonPath('user.id', $clientA->id)
+            ->assertJsonPath('subscription', null);
+
+        $this->getJson('/api/subscription/my')
+            ->assertOk()
+            ->assertJsonPath('id', $subA->id)
+            ->assertJsonMissing(['id' => $subB->id]);
+
+        $this->getJson('/api/subscription/history')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['id' => $subA->id])
+            ->assertJsonMissing(['id' => $subB->id]);
+
+        $this->getJson('/api/orders/my')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['id' => $orderA->id])
+            ->assertJsonMissing(['id' => $orderB->id]);
+
+        $this->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['id' => $notifA->id])
+            ->assertJsonMissing(['title' => 'Aviso Confidencial Cliente B']);
+
+        $this->getJson('/api/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('count', 1);
+
+        $fakeReceipt = UploadedFile::fake()->createWithContent(
+            'comprobante.png',
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
+        );
+        $this->post("/api/subscription/{$subB->id}/upload-receipt", ['receipt' => $fakeReceipt], ['Accept' => 'application/json'])
+            ->assertForbidden();
+
+        $this->post("/api/orders/{$orderB->id}/upload-receipt", ['receipt' => $fakeReceipt], ['Accept' => 'application/json'])
+            ->assertForbidden();
+
+        $this->postJson("/api/notifications/{$notifB->id}/read")
+            ->assertNotFound();
+
+        $this->deleteJson("/api/notifications/{$notifB->id}")
+            ->assertNotFound();
+        $this->assertNotNull($notifB->fresh());
+
+        $this->getJson('/api/admin/users')->assertForbidden();
+        $this->postJson("/api/admin/subscriptions/{$subB->id}/approve")->assertForbidden();
+    }
+
+    public function test_private_receipt_urls_are_signed_and_reject_invalid_requests(): void
+    {
+        $client = User::factory()->create(['role' => 'user']);
+        $plan = SubscriptionPlan::create([
+            'name' => 'Plan Estudiantil',
+            'description' => 'Mensual',
+            'price' => 20.00,
+            'duration' => 'monthly',
+            'status' => 'active',
+        ]);
+        $category = Category::create(['name' => 'Accesorios']);
+        $product = Product::create([
+            'name' => 'Botella Térmica',
+            'description' => '750 ml',
+            'price' => 15.00,
+            'category_id' => $category->id,
+            'stock' => 10,
+            'status' => 'active',
+        ]);
+
+        $subscription = Subscription::create([
+            'user_id' => $client->id,
+            'subscription_plan_id' => $plan->id,
+            'status' => 'pending',
+            'payment_method' => 'transfer',
+            'payment_receipt' => 'private:receipts/sub_privado_test.jpg',
+            'price' => 20.00,
+        ]);
+        $order = Order::create([
+            'user_id' => $client->id,
+            'status' => 'pending',
+            'payment_method' => 'transfer',
+            'payment_receipt' => 'private:order_receipts/order_privado_test.jpg',
+            'total' => 15.00,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'shipping_method' => 'local',
+        ]);
+
+        Sanctum::actingAs($client);
+
+        $subPayload = $this->getJson('/api/subscription/my')->assertOk()->json();
+        $this->assertStringContainsString('/api/receipts/view', $subPayload['receipt_url']);
+        $this->assertStringContainsString('signature=', $subPayload['receipt_url']);
+        $this->assertStringContainsString('expires=', $subPayload['receipt_url']);
+        $this->assertEquals($subPayload['receipt_url'], $subPayload['payment_receipt']);
+        $this->assertStringNotContainsString('/storage/v1/object/public/', $subPayload['receipt_url']);
+        $this->assertEquals('private:receipts/sub_privado_test.jpg', $subscription->fresh()->getRawOriginal('payment_receipt'));
+
+        $orderPayload = $this->getJson('/api/orders/my')->assertOk()->json()[0];
+        $this->assertStringContainsString('/api/receipts/view', $orderPayload['receipt_url']);
+        $this->assertStringContainsString('signature=', $orderPayload['receipt_url']);
+        $this->assertEquals($orderPayload['receipt_url'], $orderPayload['payment_receipt']);
+        $this->assertEquals('private:order_receipts/order_privado_test.jpg', $order->fresh()->getRawOriginal('payment_receipt'));
+
+        // Sin firma criptográfica -> HTTP 403
+        $this->getJson('/api/receipts/view?path=receipts/sub_privado_test.jpg')
+            ->assertForbidden();
+
+        // Firma alterada / reutilizada para otro archivo -> HTTP 403
+        $signedQuery = parse_url($subPayload['receipt_url'], PHP_URL_QUERY);
+        parse_str((string) $signedQuery, $params);
+        $tamperedUrl = '/api/receipts/view?' . http_build_query([
+            'expires' => $params['expires'] ?? '',
+            'path' => 'order_receipts/order_privado_test.jpg',
+            'signature' => $params['signature'] ?? '',
+        ]);
+        $this->getJson($tamperedUrl)->assertForbidden();
+
+        // Carpeta no autorizada o traversal -> HTTP 403 incluso con firma válida
+        $nonReceiptSigned = URL::temporarySignedRoute('api.receipts.view', now()->addMinutes(5), [
+            'path' => 'products/hack.jpg',
+        ]);
+        $this->getJson($nonReceiptSigned)->assertForbidden();
+
+        $traversalSigned = URL::temporarySignedRoute('api.receipts.view', now()->addMinutes(5), [
+            'path' => '../.env',
+        ]);
+        $this->getJson($traversalSigned)->assertForbidden();
     }
 }

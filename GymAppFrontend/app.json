@@ -3,11 +3,12 @@
     "name": "GigaFit Gym",
     "slug": "gymapp",
     "scheme": "gymapp",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "icon": "./assets/images/gigafit-gym-icon.png",
     "android": {
       "package": "com.jereguale.gigafitgym",
       "googleServicesFile": "./google-services.json",
+      "backgroundColor": "#FFFFFF",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/gigafit-gym-icon-foreground.png",
         "backgroundColor": "#FFFFFF"
@@ -37,11 +38,7 @@
           "image": "./assets/images/gigafit-gym-logo.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF",
-          "dark": {
-            "image": "./assets/images/gigafit-gym-logo.png",
-            "backgroundColor": "#121212"
-          }
+          "backgroundColor": "#FFFFFF"
         }
       ]
     ],

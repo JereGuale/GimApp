@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ResolvesSignedReceipt;
 use Illuminate\Database\Eloquent\Model;
 
 class Subscription extends Model
 {
+    use ResolvesSignedReceipt;
     protected $fillable = [
         'user_id',
         'subscription_plan_id',
@@ -66,19 +68,6 @@ class Subscription extends Model
             return $this->user->phone;
         }
         return $this->billing_phone ?: ($this->user?->phone ?? null);
-    }
-
-    public function getReceiptUrlAttribute()
-    {
-        if (!$this->payment_receipt) {
-            return null;
-        }
-
-        if (str_starts_with($this->payment_receipt, 'http')) {
-            return $this->payment_receipt;
-        }
-
-        return asset('storage/' . $this->payment_receipt);
     }
 
     public function user()

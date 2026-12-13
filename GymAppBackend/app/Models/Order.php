@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ResolvesSignedReceipt;
 use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
+    use ResolvesSignedReceipt;
     protected $fillable = [
         'user_id',
         'status',
@@ -78,19 +80,5 @@ class Order extends Model
             'status' => 'rejected',
             'rejection_reason' => $reason ?? 'Pedido rechazado',
         ]);
-    }
-
-    /**
-     * Obtener URL del comprobante
-     */
-    public function getReceiptUrlAttribute()
-    {
-        if (!$this->payment_receipt) return null;
-
-        if (strpos($this->payment_receipt, 'http') === 0) {
-            return $this->payment_receipt;
-        }
-
-        return asset('storage/' . $this->payment_receipt);
     }
 }

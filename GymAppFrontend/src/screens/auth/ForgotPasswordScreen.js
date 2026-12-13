@@ -133,7 +133,7 @@ export default function ForgotPasswordScreen({ navigation }) {
             Alert.alert(
                 '¡Contraseña Actualizada!',
                 'Tu contraseña ha sido cambiada exitosamente. Ya puedes iniciar sesión.',
-                [{ text: 'Ir a Login', onPress: () => navigation.navigate('Login') }]
+                [{ text: 'Ir a Iniciar Sesión', onPress: () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('UserTabs')) }]
             );
         } else {
             Alert.alert('Error', result.error);

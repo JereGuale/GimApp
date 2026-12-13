@@ -165,7 +165,7 @@ class SubscriptionController extends Controller
                 $ext = $receiptFile->getClientOriginalExtension() ?: 'jpg';
                 $fileName = 'sub_' . $id . '_' . time() . '_' . uniqid() . '.' . $ext;
                 $filePath = 'receipts/' . $fileName;
-                $path = $supabase->uploadFile($receiptFile, $filePath);
+                $path = $supabase->uploadPrivateFile($receiptFile, $filePath);
             }
         } catch (\Throwable $exception) {
             Log::error('Subscription receipt storage failed', [
@@ -176,8 +176,9 @@ class SubscriptionController extends Controller
 
         if (!$path) {
             // Delete old local receipt if exists
-            if ($subscription->payment_receipt && strpos($subscription->payment_receipt, 'http') !== 0 && Storage::disk('public')->exists($subscription->payment_receipt)) {
-                Storage::disk('public')->delete($subscription->payment_receipt);
+            $rawOld = $subscription->getRawOriginal('payment_receipt');
+            if ($rawOld && strpos($rawOld, 'http') !== 0 && !SupabaseStorage::isPrivateRef($rawOld) && Storage::disk('public')->exists($rawOld)) {
+                Storage::disk('public')->delete($rawOld);
             }
             // Store new local receipt
             try {

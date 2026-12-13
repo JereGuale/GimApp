@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\ReceiptController;
 
 Route::post('/login', [AuthController::class, 'login']);
 
@@ -64,6 +65,7 @@ Route::get('/ping', function () {
 });
 
 Route::get('/settings/public', [SettingController::class, 'indexPublic']);
+Route::get('/receipts/view', [ReceiptController::class, 'show'])->name('api.receipts.view');
 
 Route::middleware('auth:sanctum')->group(function () {
     // Rutas del cliente autenticado (app móvil)
