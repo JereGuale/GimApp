@@ -122,9 +122,6 @@
 <body>
     <div class="container">
         <div class="header">
-            <div class="logo-wrap">
-                <img src="https://gim-app-pink.vercel.app/gigafit-gym-logo.png" alt="GigaFit Gym" class="logo-img" />
-            </div>
             <h1>GIGAFIT GYM</h1>
             <p>Tu gimnasio en tu mano</p>
         </div>

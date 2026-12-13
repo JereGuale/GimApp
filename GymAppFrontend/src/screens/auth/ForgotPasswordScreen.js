@@ -25,6 +25,7 @@ export default function ForgotPasswordScreen({ navigation }) {
     const [showPassword, setShowPassword] = useState(false);
     const [showPasswordConfirmation, setShowPasswordConfirmation] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [resetSuccessToast, setResetSuccessToast] = useState(false);
     const [timeLeft, setTimeLeft] = useState(900); // 15 minutes in seconds
 
     // Refs for code inputs
@@ -130,19 +131,14 @@ export default function ForgotPasswordScreen({ navigation }) {
         setLoading(false);
 
         if (result.success) {
-            const goToLogin = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('UserTabs'));
-            if (Platform.OS === 'web') {
-                if (typeof window !== 'undefined' && window.alert) {
-                    window.alert('¡Contraseña Actualizada! Tu contraseña ha sido cambiada exitosamente. Ya puedes iniciar sesión.');
+            setResetSuccessToast(true);
+            setTimeout(() => {
+                if (navigation.canGoBack()) {
+                    navigation.goBack();
+                } else {
+                    navigation.navigate('UserTabs');
                 }
-                goToLogin();
-            } else {
-                Alert.alert(
-                    '¡Contraseña Actualizada!',
-                    'Tu contraseña ha sido cambiada exitosamente. Ya puedes iniciar sesión.',
-                    [{ text: 'Ir a Iniciar Sesión', onPress: goToLogin }]
-                );
-            }
+            }, 1500);
         } else {
             Alert.alert('Error', result.error);
         }
@@ -365,6 +361,32 @@ export default function ForgotPasswordScreen({ navigation }) {
                 {step === 2 && renderStep2()}
                 {step === 3 && renderStep3()}
             </ScrollView>
+
+            {resetSuccessToast && (
+                <View style={styles.toastOverlay} pointerEvents="none">
+                    <View
+                        style={[
+                            styles.successToast,
+                            {
+                                backgroundColor: theme.isDark ? '#141B29' : '#FFFFFF',
+                                borderColor: theme.colors.orange,
+                            },
+                        ]}
+                    >
+                        <View style={styles.successToastIcon}>
+                            <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={[styles.successToastTitle, { color: theme.colors.text }]}>
+                                Cambio exitoso
+                            </Text>
+                            <Text style={[styles.successToastSub, { color: theme.colors.textSecondary }]}>
+                                Regresando al inicio de sesión...
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+            )}
         </KeyboardAvoidingView>
     );
 }
@@ -377,6 +399,45 @@ const styles = StyleSheet.create({
         flexGrow: 1,
         padding: 20,
         paddingTop: 60
+    },
+    toastOverlay: {
+        position: 'absolute',
+        left: 20,
+        right: 20,
+        bottom: 28,
+        alignItems: 'center',
+    },
+    successToast: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        width: '100%',
+        maxWidth: 360,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.18,
+        shadowRadius: 12,
+        elevation: 6,
+    },
+    successToastIcon: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        backgroundColor: 'rgba(16, 185, 129, 0.14)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    successToastTitle: {
+        fontSize: 13.5,
+        fontWeight: '800',
+    },
+    successToastSub: {
+        fontSize: 12,
+        marginTop: 1,
     },
     backButton: {
         flexDirection: 'row',

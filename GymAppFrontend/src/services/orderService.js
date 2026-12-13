@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { API_URL } from './api';
 
 import { Platform } from 'react-native';
@@ -95,54 +96,76 @@ export const OrderAPI = {
 
             console.log('[OrderAPI] Uploading receipt for order:', orderId, 'URI:', imageUri);
 
-            const formData = new FormData();
+            let optimizedUri = imageUri;
+            try {
+                const manipResult = await ImageManipulator.manipulateAsync(
+                    imageUri,
+                    [{ resize: { width: 1400 } }],
+                    { compress: 0.82, format: ImageManipulator.SaveFormat?.JPEG || 'jpeg' }
+                );
+                if (manipResult && manipResult.uri) {
+                    optimizedUri = manipResult.uri;
+                }
+            } catch (manipError) {
+                console.warn('[OrderAPI] ImageManipulator warning, usando URI original:', manipError);
+            }
 
-            // Prepare file for upload
-            const cleanUri = imageUri.split('?')[0];
-            const fileExtension = cleanUri.split('.').pop().toLowerCase() || 'jpg';
-            const mimeType = fileExtension === 'png' ? 'image/png' : 'image/jpeg';
+            const formData = new FormData();
+            const cleanUri = optimizedUri.split('?')[0];
+            const rawExt = cleanUri.split('.').pop().toLowerCase();
+            const validExt = ['jpg', 'jpeg', 'png', 'webp'].includes(rawExt) ? rawExt : 'jpg';
+            const mimeType = validExt === 'png' ? 'image/png' : 'image/jpeg';
 
             if (Platform.OS === 'web') {
-                // En la plataforma web, convertimos la URI (sea dataURI o blobURL) en un Blob real
-                const res = await fetch(imageUri);
+                const res = await fetch(optimizedUri);
                 const blob = await res.blob();
-                const fileObj = new File([blob], `order_receipt_${Date.now()}.${fileExtension}`, { type: mimeType });
+                const fileObj = typeof File !== 'undefined'
+                    ? new File([blob], `order_receipt_${Date.now()}.${validExt}`, { type: mimeType })
+                    : blob;
                 formData.append('receipt', fileObj);
             } else {
                 formData.append('receipt', {
-                    uri: imageUri,
+                    uri: optimizedUri,
                     type: mimeType,
-                    name: `order_receipt_${Date.now()}.${fileExtension}`,
+                    name: `order_receipt_${Date.now()}.${validExt}`,
                 });
             }
 
-            const response = await fetch(
-                `${API_URL}/orders/${orderId}/upload-receipt`,
-                {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Accept': 'application/json',
-                    },
-                    body: formData,
-                }
-            );
-
-            const data = await response.json();
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 120000);
+            let response;
+            let data;
+            try {
+                response = await fetch(
+                    `${API_URL}/orders/${orderId}/upload-receipt`,
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Accept': 'application/json',
+                        },
+                        body: formData,
+                        signal: controller.signal,
+                    }
+                );
+                data = await response.json().catch(() => null);
+            } finally {
+                clearTimeout(timeoutId);
+            }
 
             if (!response.ok) {
                 console.error('[OrderAPI] Upload error:', data);
                 return {
                     success: false,
-                    error: data.message || 'Error al subir comprobante',
+                    error: data?.message || data?.errors?.receipt?.[0] || `Error HTTP ${response.status}`,
                 };
             }
 
             console.log('[OrderAPI] Receipt uploaded:', data);
             return {
                 success: true,
-                data: data.order,
-                message: data.message,
+                data: data?.order,
+                message: data?.message,
             };
         } catch (error) {
             console.error('[OrderAPI] Upload exception:', error);

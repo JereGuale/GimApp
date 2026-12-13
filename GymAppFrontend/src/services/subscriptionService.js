@@ -144,17 +144,31 @@ export const SubscriptionAPI = {
             const formData = new FormData();
 
             if (Platform.OS === 'web') {
-                const cleanUri = imageUri.split('?')[0];
-                const fileExtension = cleanUri.split('.').pop().toLowerCase() || 'jpg';
-                const mimeType = fileExtension === 'png' ? 'image/png' : 'image/jpeg';
+                let optimizedUri = imageUri;
+                try {
+                    const manipResult = await ImageManipulator.manipulateAsync(
+                        imageUri,
+                        [{ resize: { width: 1400 } }],
+                        { compress: 0.85, format: ImageManipulator.SaveFormat?.JPEG || 'jpeg' }
+                    );
+                    if (manipResult && manipResult.uri) {
+                        optimizedUri = manipResult.uri;
+                    }
+                } catch (manipError) {
+                    console.warn('ImageManipulator web warning, usando URI original:', manipError);
+                }
+                const cleanUri = optimizedUri.split('?')[0];
+                const rawExt = cleanUri.split('.').pop().toLowerCase();
+                const validExt = ['jpg', 'jpeg', 'png', 'webp'].includes(rawExt) ? rawExt : 'jpg';
+                const mimeType = validExt === 'png' ? 'image/png' : 'image/jpeg';
                 // En web, convertimos la URI a Blob y luego a File
-                const res = await fetch(imageUri);
+                const res = await fetch(optimizedUri);
                 if (!res.ok) {
                     throw new Error(`No se pudo leer la imagen seleccionada (${res.status})`);
                 }
                 const blob = await res.blob();
                 const fileObj = typeof File !== 'undefined'
-                    ? new File([blob], `receipt_${Date.now()}.${fileExtension}`, { type: mimeType })
+                    ? new File([blob], `receipt_${Date.now()}.${validExt}`, { type: mimeType })
                     : blob;
                 formData.append('receipt', fileObj);
             } else {
