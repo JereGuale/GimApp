@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\BrevoMailService;
 use App\Services\SupabaseStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -63,11 +64,11 @@ class AuthController extends Controller
         ], 201);
     }
 
-    public function requestRegistrationCode(Request $request)
+    public function requestRegistrationCode(Request $request, BrevoMailService $brevo)
     {
-        if (config('mail.default') === 'log') {
+        if (!$brevo->isConfigured() && config('mail.default') === 'log') {
             return response()->json([
-                'message' => 'El servicio de correo no está configurado. Configura SMTP antes de registrar usuarios.'
+                'message' => 'El servicio de correo no está configurado. Configura SMTP o Brevo antes de registrar usuarios.'
             ], 503);
         }
 
@@ -85,14 +86,26 @@ class AuthController extends Controller
             'data' => $validated,
         ])), now()->addMinutes(15));
 
+        $bodyText = "Tu código para crear tu cuenta en GIGAFIT GYM es: {$code}\n\nEste código vence en 15 minutos. Si no solicitaste esta cuenta, ignora este correo.";
+
         try {
-            Mail::raw(
-                "Tu código para crear tu cuenta en GIGAFIT GYM es: {$code}\n\nEste código vence en 15 minutos. Si no solicitaste esta cuenta, ignora este correo.",
-                function ($message) use ($validated) {
-                    $message->to($validated['email'])
-                        ->subject('Verifica tu correo - GIGAFIT GYM');
-                }
-            );
+            if ($brevo->isConfigured()) {
+                $brevo->send(
+                    $validated['email'],
+                    'Verifica tu correo - GIGAFIT GYM',
+                    $bodyText,
+                    null,
+                    $validated['name']
+                );
+            } else {
+                Mail::raw(
+                    $bodyText,
+                    function ($message) use ($validated) {
+                        $message->to($validated['email'])
+                            ->subject('Verifica tu correo - GIGAFIT GYM');
+                    }
+                );
+            }
         } catch (\Throwable $e) {
             Cache::forget($this->registrationCacheKey($validated['email']));
             Log::error('Registration verification email failed: ' . $e->getMessage());

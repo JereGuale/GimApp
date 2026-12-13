@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Mail\ResetPasswordMail;
 use App\Models\User;
+use App\Services\BrevoMailService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -16,11 +17,11 @@ class PasswordResetController extends Controller
     /**
      * Request password reset code
      */
-    public function requestReset(Request $request)
+    public function requestReset(Request $request, BrevoMailService $brevo)
     {
-        if (config('mail.default') === 'log') {
+        if (!$brevo->isConfigured() && config('mail.default') === 'log') {
             return response()->json([
-                'message' => 'El servicio de correo no está configurado. Configura SMTP antes de solicitar códigos.'
+                'message' => 'El servicio de correo no está configurado. Configura SMTP o Brevo antes de solicitar códigos.'
             ], 503);
         }
 
@@ -47,7 +48,17 @@ class PasswordResetController extends Controller
 
         // Send email with code
         try {
-            Mail::to($request->email)->send(new ResetPasswordMail($code));
+            if ($brevo->isConfigured()) {
+                $html = view('emails.reset-password', ['code' => $code])->render();
+                $brevo->send(
+                    $request->email,
+                    'Código de Verificación - Recuperación de Contraseña',
+                    "Tu código de verificación para recuperar tu contraseña en GIGAFIT GYM es: {$code}. Vence en 15 minutos.",
+                    $html
+                );
+            } else {
+                Mail::to($request->email)->send(new ResetPasswordMail($code));
+            }
         }
         catch (\Exception $e) {
             return response()->json([
