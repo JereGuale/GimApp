@@ -78,6 +78,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/profile', [AuthController::class, 'profile']);
     Route::put('/profile', [AuthController::class, 'updateProfile']);
     Route::put('/profile/password', [AuthController::class, 'changePassword']);
+    Route::delete('/profile', [AuthController::class, 'deleteAccount']);
 
     // Notificaciones internas
     Route::get('/notifications', [NotificationController::class, 'index']);

@@ -1,8 +1,8 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NotificationAPI } from '../services/notificationService';
-import { ProfileAPI } from '../services/notificationService';
+import { NotificationAPI, ProfileAPI } from '../services/notificationService';
+import { PersistentCache } from '../services/api';
 
 const AuthContext = createContext();
 
@@ -99,6 +99,7 @@ export function AuthProvider({ children }) {
     try {
       const pushToken = await AsyncStorage.getItem('@expo_push_token');
       await AsyncStorage.multiRemove(['token', 'user', '@expo_push_token']);
+      await PersistentCache.clearUserCaches();
       if (pushToken && currentToken) {
         NotificationAPI.unregisterDeviceToken(pushToken, currentToken).catch(() => {});
       }

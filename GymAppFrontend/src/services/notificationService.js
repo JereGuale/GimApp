@@ -262,6 +262,29 @@ export const ProfileAPI = {
     },
 
     /**
+     * Permanently delete/anonymize user account personal data
+     */
+    async deleteAccount(confirmation = 'ELIMINAR') {
+        try {
+            const headers = await getAuthHeaders();
+            const response = await axios.delete(`${API_URL}/profile`, {
+                headers,
+                data: { confirmation },
+            });
+            return {
+                success: response.data.success !== false,
+                message: response.data.message,
+            };
+        } catch (error) {
+            const data = error.response?.data;
+            return {
+                success: false,
+                error: data?.message || 'No se pudo eliminar la cuenta.',
+            };
+        }
+    },
+
+    /**
      * Upload profile photo
      */
     async uploadPhoto(imageUri) {

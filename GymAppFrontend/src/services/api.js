@@ -89,6 +89,34 @@ export const PersistentCache = {
     try {
       await AsyncStorage.removeItem(`@fast_cache_${key}`);
     } catch (e) {}
+  },
+  clearUserCaches: async () => {
+    Object.keys(apiCache).forEach((k) => {
+      if (
+        k.startsWith('my_subscription') ||
+        k.startsWith('my_orders') ||
+        k.startsWith('subscription_history') ||
+        k.startsWith('/subscription') ||
+        k.startsWith('/orders') ||
+        k.startsWith('/profile')
+      ) {
+        delete apiCache[k];
+      }
+    });
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const userCacheKeys = keys.filter((k) =>
+        k.startsWith('@fast_cache_my_subscription') ||
+        k.startsWith('@fast_cache_my_orders') ||
+        k.startsWith('@fast_cache_subscription_history') ||
+        k.startsWith('@fast_cache_/subscription') ||
+        k.startsWith('@fast_cache_/orders') ||
+        k.startsWith('@fast_cache_/profile')
+      );
+      if (userCacheKeys.length > 0) {
+        await AsyncStorage.multiRemove(userCacheKeys);
+      }
+    } catch (e) {}
   }
 };
 

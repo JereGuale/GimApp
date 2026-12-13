@@ -6,7 +6,7 @@ import { ThemeProvider } from './src/context/ThemeContext';
 import { AuthProvider } from './src/context/AuthContext';
 import { CartProvider } from './src/context/CartContext';
 import { NotificationProvider } from './src/context/NotificationContext';
-import { Platform } from 'react-native';
+import { Appearance, Platform, View } from 'react-native';
 import AppErrorBoundary from './src/components/AppErrorBoundary';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -45,23 +45,26 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 }
 
 export default function App() {
+  const rootBg = Appearance.getColorScheme() === 'dark' ? '#121212' : '#FFFFFF';
   return (
-    <AppErrorBoundary>
-      <AuthProvider>
-        <ThemeProvider>
-          <CartProvider>
-            <NotificationProvider>
-              <NavigationContainer
-                ref={navigationRef}
-                onReady={flushPendingNotificationNavigation}
-                theme={DarkTheme}
-              >
-                <RootNavigator />
-              </NavigationContainer>
-            </NotificationProvider>
-          </CartProvider>
-        </ThemeProvider>
-      </AuthProvider>
-    </AppErrorBoundary>
+    <View style={{ flex: 1, backgroundColor: rootBg }}>
+      <AppErrorBoundary>
+        <AuthProvider>
+          <ThemeProvider>
+            <CartProvider>
+              <NotificationProvider>
+                <NavigationContainer
+                  ref={navigationRef}
+                  onReady={flushPendingNotificationNavigation}
+                  theme={DarkTheme}
+                >
+                  <RootNavigator />
+                </NavigationContainer>
+              </NotificationProvider>
+            </CartProvider>
+          </ThemeProvider>
+        </AuthProvider>
+      </AppErrorBoundary>
+    </View>
   );
 }

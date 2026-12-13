@@ -34,20 +34,17 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/gigafit-gym-splash-icon.png",
-          "imageWidth": 288,
+          "image": "./assets/images/gigafit-gym-logo.png",
+          "imageWidth": 220,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF",
           "dark": {
-            "image": "./assets/images/gigafit-gym-splash-icon.png",
-            "backgroundColor": "#0B0F14"
+            "image": "./assets/images/gigafit-gym-logo.png",
+            "backgroundColor": "#121212"
           }
         }
       ]
     ],
-    "androidStatusBar": {
-      "backgroundColor": "#0B0F14"
-    },
     "owner": "rexxc"
   }
 }

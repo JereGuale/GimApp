@@ -8,6 +8,7 @@ use App\Services\BrevoMailService;
 use App\Services\SupabaseStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
@@ -465,6 +466,62 @@ HTML;
         return response()->json([
             'success' => true,
             'message' => 'Contraseña actualizada exitosamente.',
+        ]);
+    }
+
+    public function deleteAccount(Request $request)
+    {
+        $user = $request->user();
+
+        if (in_array($user->role, ['admin', 'super_admin'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Las cuentas de administrador no pueden eliminarse desde la app.',
+            ], 403);
+        }
+
+        $confirmation = strtoupper(trim((string) $request->input('confirmation', '')));
+        if ($confirmation !== 'ELIMINAR') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Escribe ELIMINAR para confirmar la eliminación permanente.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($user) {
+            \App\Models\Notification::where('user_id', $user->id)->delete();
+            \App\Models\DeviceToken::where('user_id', $user->id)->delete();
+
+            \App\Models\Subscription::where('user_id', $user->id)->update([
+                'billing_name' => 'Cuenta eliminada',
+                'billing_phone' => null,
+                'billing_email' => null,
+            ]);
+
+            \App\Models\Order::where('user_id', $user->id)->update([
+                'billing_name' => 'Cuenta eliminada',
+                'billing_phone' => null,
+                'billing_email' => null,
+            ]);
+
+            $deletedTag = 'deleted_' . $user->id . '_' . time();
+            $user->tokens()->delete();
+            $user->forceFill([
+                'name' => 'Cuenta eliminada',
+                'username' => $deletedTag,
+                'email' => $deletedTag . '@deleted.local',
+                'phone' => null,
+                'profile_photo' => null,
+                'password' => Hash::make(\Illuminate\Support\Str::random(40)),
+                'is_active' => false,
+            ])->save();
+        });
+
+        Cache::forget('trainer_subscriptions_all');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Tu cuenta y datos personales fueron eliminados permanentemente.',
         ]);
     }
 

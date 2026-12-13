@@ -14,6 +14,7 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useTheme } from "../../context/ThemeContext";
+import { useAuth } from "../../context/AuthContext";
 import { OrderAPI } from "../../services/orderService";
 import { API_URL, PersistentCache } from "../../services/api";
 
@@ -63,6 +64,7 @@ export default function MyPurchasesScreen() {
     const { theme } = useTheme();
     const mutedText = theme.colors.textSecondary || theme.colors.secondaryText || "#6B7280";
 
+    const { user } = useAuth();
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -70,11 +72,18 @@ export default function MyPurchasesScreen() {
     const [searchQuery, setSearchQuery] = useState("");
     const [receiptViewerUri, setReceiptViewerUri] = useState(null);
 
+    const ordersCacheKey = user?.id ? `my_orders_${user.id}` : null;
+
+    useEffect(() => {
+        setOrders([]);
+        setLoading(true);
+    }, [user?.id]);
+
     const loadOrders = async () => {
         const result = await OrderAPI.getMyOrders();
         if (result.success && Array.isArray(result.data)) {
             setOrders(result.data);
-            PersistentCache.set('my_orders', result.data);
+            if (ordersCacheKey) PersistentCache.set(ordersCacheKey, result.data);
         } else if (!result.success && orders.length === 0) {
             setOrders([]);
         }
@@ -83,21 +92,29 @@ export default function MyPurchasesScreen() {
 
     useFocusEffect(
         useCallback(() => {
-            // 1. Hidratación instantánea desde caché
-            PersistentCache.get('my_orders').then(cached => {
-                if (Array.isArray(cached) && cached.length > 0) {
-                    setOrders(cached);
-                    setLoading(false);
-                } else if (orders.length === 0) {
+            // 1. Hidratación instantánea desde caché por usuario
+            if (ordersCacheKey) {
+                PersistentCache.get(ordersCacheKey).then(cached => {
+                    if (Array.isArray(cached)) {
+                        setOrders(cached);
+                        setLoading(false);
+                    } else {
+                        setOrders([]);
+                        setLoading(true);
+                    }
+                }).catch(() => {
                     setLoading(true);
-                }
-            }).catch(() => {
-                if (orders.length === 0) setLoading(true);
-            });
+                });
+            } else {
+                setOrders([]);
+                setLoading(false);
+            }
 
             // 2. Sincronización en segundo plano
-            loadOrders();
-        }, [])
+            if (user?.id) {
+                loadOrders();
+            }
+        }, [user?.id])
     );
 
     useEffect(() => {
@@ -331,7 +348,12 @@ export default function MyPurchasesScreen() {
                 </View>
 
                 {/* Status Filters */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.filterScroll}
+                    contentContainerStyle={styles.filterRow}
+                >
                     {FILTERS.map((filter) => {
                         const isActive = activeFilter === filter.key;
                         return (
@@ -432,7 +454,7 @@ export default function MyPurchasesScreen() {
 const styles = StyleSheet.create({
     rootContainer: { flex: 1, minHeight: 0 },
     container: { flex: 1, minHeight: 0 },
-    content: { padding: 16, paddingBottom: 140, gap: 14, flexGrow: 1 },
+    content: { padding: 16, paddingBottom: 140, gap: 14 },
     centered: { flex: 1, alignItems: "center", justifyContent: "center" },
     loadingText: { marginTop: 10, fontSize: 14, fontWeight: "600" },
 
@@ -444,8 +466,9 @@ const styles = StyleSheet.create({
     searchContainer: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, height: 44, gap: 8 },
     searchInput: { flex: 1, fontSize: 14, fontWeight: "500", padding: 0, borderWidth: 0, borderColor: 'transparent', outlineStyle: 'none', outlineWidth: 0 },
 
-    filterRow: { flexDirection: "row", gap: 8, paddingVertical: 2 },
-    filterChip: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+    filterScroll: { flexGrow: 0, flexShrink: 0 },
+    filterRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
+    filterChip: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
     filterChipText: { fontSize: 12, fontWeight: "700" },
 
     section: { gap: 10 },

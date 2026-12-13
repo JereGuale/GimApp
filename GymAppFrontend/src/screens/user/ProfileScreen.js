@@ -58,6 +58,11 @@ export default function ProfileScreen() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [accountOptionsOpen, setAccountOptionsOpen] = useState(false);
+  const [deleteAccountModalVisible, setDeleteAccountModalVisible] = useState(false);
+  const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState('');
   const [saving, setSaving] = useState(false);
   const [photoKey, setPhotoKey] = useState(Date.now());
   const [localPhotoUri, setLocalPhotoUri] = useState(null);
@@ -129,11 +134,23 @@ export default function ProfileScreen() {
     }
   }, [route.params?.editProfile]);
 
+  React.useEffect(() => {
+    setSubscription({ data: null, loading: true });
+    setRejectedOrders([]);
+    setRecentOrders([]);
+    setSubscriptionHistory([]);
+    setLocalPhotoUri(null);
+    setEditName(user?.name || '');
+    setEditUsername(user?.username || '');
+    setEditEmail(user?.email || '');
+    setEditPhone(user?.phone || '');
+  }, [user?.id]);
+
   useFocusEffect(
     useCallback(() => {
       let mounted = true;
 
-      if (!isAuthenticated) {
+      if (!isAuthenticated || !user?.id) {
         setSubscription({ data: null, loading: false });
         setRejectedOrders([]);
         setRecentOrders([]);
@@ -142,26 +159,39 @@ export default function ProfileScreen() {
         return () => { mounted = false; };
       }
 
-      // 1. Hidratación instantánea desde caché (0ms)
+      const subKey = `my_subscription_${user.id}`;
+      const ordersKey = `my_orders_${user.id}`;
+      const historyKey = `subscription_history_${user.id}`;
+
+      // 1. Hidratación instantánea desde caché por usuario (0ms)
       const hydrateCache = async () => {
         try {
           const [cachedSub, cachedOrders, cachedHistory] = await Promise.all([
-            PersistentCache.get('my_subscription'),
-            PersistentCache.get('my_orders'),
-            PersistentCache.get('subscription_history')
+            PersistentCache.get(subKey),
+            PersistentCache.get(ordersKey),
+            PersistentCache.get(historyKey)
           ]);
           if (!mounted) return;
-          if (cachedSub) {
+          if (cachedSub?.id) {
             setSubscription({ data: cachedSub, loading: false });
+          } else if (cachedSub?.none) {
+            setSubscription({ data: null, loading: false });
+          } else {
+            setSubscription({ data: null, loading: true });
           }
-          if (Array.isArray(cachedOrders) && cachedOrders.length > 0) {
+          if (Array.isArray(cachedOrders)) {
             const allRejected = cachedOrders.filter(order => order.status === 'rejected');
             const validRecent = cachedOrders.filter(order => order.status !== 'rejected').slice(0, 5);
             setRejectedOrders(allRejected);
             setRecentOrders(validRecent);
+          } else {
+            setRejectedOrders([]);
+            setRecentOrders([]);
           }
-          if (Array.isArray(cachedHistory) && cachedHistory.length > 0) {
+          if (Array.isArray(cachedHistory)) {
             setSubscriptionHistory(cachedHistory);
+          } else {
+            setSubscriptionHistory([]);
           }
         } catch (e) { }
       };
@@ -176,16 +206,17 @@ export default function ProfileScreen() {
         ]);
 
         if (mounted) {
-          if (subscriptionResult.success && subscriptionResult.data) {
+          if (subscriptionResult.success && subscriptionResult.data?.id) {
             setSubscription({ data: subscriptionResult.data, loading: false });
-            PersistentCache.set('my_subscription', subscriptionResult.data);
+            PersistentCache.set(subKey, subscriptionResult.data);
           } else {
             setSubscription({ data: null, loading: false });
+            PersistentCache.set(subKey, { none: true });
           }
 
           if (ordersResult.success && Array.isArray(ordersResult.data)) {
             const allOrders = ordersResult.data;
-            PersistentCache.set('my_orders', allOrders);
+            PersistentCache.set(ordersKey, allOrders);
             const allRejected = allOrders.filter(order => order.status === 'rejected');
             const validRecent = allOrders.filter(order => order.status !== 'rejected').slice(0, 5);
             setRejectedOrders(allRejected);
@@ -199,17 +230,21 @@ export default function ProfileScreen() {
           } else {
             setRejectedOrders([]);
             setRecentOrders([]);
+            PersistentCache.remove(ordersKey);
           }
 
           if (historyResult.success && Array.isArray(historyResult.data)) {
             setSubscriptionHistory(historyResult.data);
-            PersistentCache.set('subscription_history', historyResult.data);
+            PersistentCache.set(historyKey, historyResult.data);
 
             // Prefetch comprobantes de suscripciones en caché
             historyResult.data
               .map(sub => resolveStorageUrl(sub.receipt_url || sub.payment_receipt))
               .filter(Boolean)
               .forEach(url => Image.prefetch(url).catch(() => { }));
+          } else {
+            setSubscriptionHistory([]);
+            PersistentCache.remove(historyKey);
           }
         }
       };
@@ -218,10 +253,11 @@ export default function ProfileScreen() {
         .catch(() => { })
         .finally(() => { if (mounted) setRefreshing(false); });
       return () => { mounted = false; };
-    }, [isAuthenticated, refreshKey])
+    }, [isAuthenticated, user?.id, refreshKey])
   );
 
   const openDrawer = () => {
+    setAccountOptionsOpen(false);
     setDrawerVisible(true);
     Animated.timing(slideAnim, { toValue: 0, duration: 300, useNativeDriver: true }).start();
   };
@@ -429,38 +465,91 @@ export default function ProfileScreen() {
     return photoUrl;
   })();
 
-  const DrawerContent = () => (
+  const DrawerContent = () => {
+    const menuLineColor = theme.colors.border;
+    return (
     <View style={[styles.drawer, { backgroundColor: theme.colors.background }]}>
       <View style={styles.drawerHeader}>
         <Text style={[styles.drawerTitle, { color: theme.colors.text }]}>Menú</Text>
         <TouchableOpacity onPress={closeDrawer}><Ionicons name="close" size={28} color={theme.colors.text} /></TouchableOpacity>
       </View>
-      <ScrollView>
+      <ScrollView showsVerticalScrollIndicator={false}>
         <Text style={[styles.drawerSection, { color: theme.colors.textSecondary }]}>MI CUENTA</Text>
-        <DrawerItem icon="person-outline" label="Editar Perfil" onPress={() => {
+        <DrawerItem icon="person-outline" label="Editar Perfil" lineColor={menuLineColor} onPress={() => {
           closeDrawer();
           setEditName(user?.name || '');
           setEditUsername(user?.username || '');
           setEditEmail(user?.email || '');
           setEditPhone(user?.phone || '');
           setEditingField(null);
+          setPasswordExpanded(false);
           setEditModalVisible(true);
         }} />
-        <DrawerItem icon="card-outline" label="Mi Suscripción" onPress={() => { closeDrawer(); navigation.navigate('Suscripción'); }} />
-        <DrawerItem icon="cart-outline" label="Mis Compras" onPress={() => { closeDrawer(); navigation.navigate('Mis Compras'); }} />
-        <Text style={[styles.drawerSection, { color: theme.colors.textSecondary, marginTop: 24 }]}>PREFERENCIAS</Text>
-        <DrawerItem icon={theme.isDark ? 'sunny-outline' : 'moon-outline'} label={theme.isDark ? 'Modo Claro' : 'Modo Oscuro'} onPress={toggleTheme} />
+        <DrawerItem icon="card-outline" label="Mi Suscripción" lineColor={menuLineColor} onPress={() => { closeDrawer(); navigation.navigate('Suscripción'); }} />
+        <DrawerItem icon="cart-outline" label="Mis Compras" lineColor={menuLineColor} onPress={() => { closeDrawer(); navigation.navigate('Mis Compras'); }} />
+        <Text style={[styles.drawerSection, { color: theme.colors.textSecondary, marginTop: 24, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: menuLineColor }]}>PREFERENCIAS</Text>
+        <DrawerItem icon={theme.isDark ? 'sunny-outline' : 'moon-outline'} label={theme.isDark ? 'Modo Claro' : 'Modo Oscuro'} lineColor={menuLineColor} onPress={toggleTheme} />
 
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+        {user?.role !== 'admin' && user?.role !== 'super_admin' && (
+          <View>
+            <TouchableOpacity
+              style={[styles.drawerItem, { borderBottomColor: menuLineColor }]}
+              onPress={() => setAccountOptionsOpen(prev => !prev)}
+            >
+              <Ionicons name="shield-outline" size={22} color={theme.colors.text} style={{ width: 30 }} />
+              <Text style={[styles.drawerItemText, { color: theme.colors.text, flex: 1 }]}>Opciones de la cuenta</Text>
+              <Ionicons name={accountOptionsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={theme.colors.textSecondary} />
+            </TouchableOpacity>
+
+            {accountOptionsOpen && (
+              <View>
+                <TouchableOpacity
+                  style={[styles.drawerItem, { borderBottomColor: menuLineColor, paddingLeft: 28 }]}
+                  onPress={() => {
+                    closeDrawer();
+                    setEditName(user?.name || '');
+                    setEditUsername(user?.username || '');
+                    setEditEmail(user?.email || '');
+                    setEditPhone(user?.phone || '');
+                    setEditingField(null);
+                    setPasswordExpanded(true);
+                    setEditModalVisible(true);
+                  }}
+                >
+                  <Ionicons name="key-outline" size={19} color={theme.colors.text} style={{ width: 28 }} />
+                  <Text style={[styles.drawerItemText, { color: theme.colors.text, fontSize: 14.5 }]}>Cambiar contraseña</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.drawerItem, { borderBottomColor: menuLineColor, paddingLeft: 28, backgroundColor: theme.isDark ? 'rgba(239,68,68,0.06)' : 'rgba(239,68,68,0.04)' }]}
+                  onPress={() => {
+                    closeDrawer();
+                    setDeleteConfirmationText('');
+                    setDeleteAccountError('');
+                    setDeleteAccountModalVisible(true);
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={19} color="#EF4444" style={{ width: 28 }} />
+                  <Text style={[styles.drawerItemText, { color: '#EF4444', fontSize: 14.5 }]}>Eliminar Cuenta</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
+
+        <TouchableOpacity
+          style={[styles.logoutBtn, { borderTopColor: menuLineColor, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: menuLineColor }]}
+          onPress={handleLogout}
+        >
           <Ionicons name="log-out-outline" size={20} color="#DC2626" />
           <Text style={styles.logoutText}>Cerrar Sesión</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>
-  );
+    );
+  };
 
-  const DrawerItem = ({ icon, label, onPress }) => (
-    <TouchableOpacity style={[styles.drawerItem, { borderBottomColor: theme.colors.border }]} onPress={onPress}>
+  const DrawerItem = ({ icon, label, onPress, lineColor }) => (
+    <TouchableOpacity style={[styles.drawerItem, { borderBottomColor: lineColor || theme.colors.border }]} onPress={onPress}>
       <Ionicons name={icon} size={22} color={theme.colors.text} style={{ width: 30 }} />
       <Text style={[styles.drawerItemText, { color: theme.colors.text }]}>{label}</Text>
     </TouchableOpacity>
@@ -647,7 +736,7 @@ export default function ProfileScreen() {
       if (uploadResult.success) {
         if (uploadResult.data) {
           setSubscription({ data: uploadResult.data, loading: false });
-          PersistentCache.set('my_subscription', uploadResult.data);
+          if (user?.id) PersistentCache.set(`my_subscription_${user.id}`, uploadResult.data);
         }
         setRenewReceiptVisible(false);
         setRefreshKey(k => k + 1);
@@ -783,122 +872,122 @@ export default function ProfileScreen() {
             )}
 
             <View style={styles.platinumCardOuter}>
-            <LinearGradient
-              colors={theme.isDark ? ['#1E293B', '#0F172A'] : ['#F9FAFB', '#F3F4F6']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.platinumCard, isSmallScreen && styles.platinumCardSmall, { borderColor: cardBorder }]}
-            >
-              {/* Platinum Card Header */}
-              <View style={styles.platinumHeader}>
-                <View style={styles.platinumPlanContainer}>
-                  <Text
-                    numberOfLines={2}
-                    style={[styles.platinumPlanName, isSmallScreen && styles.platinumPlanNameSmall, { color: textMain }]}
-                  >
-                    <Text style={{ color: subscription.data.plan?.color || theme.colors.orange }}>★ </Text>
-                    {subscription.data.plan?.name || 'Membresía Gym'}
-                  </Text>
-                </View>
-                <View style={[
-                  styles.platinumBadge,
-                  { backgroundColor: subscriptionBadgeColor }
-                ]}>
-                  <Text style={styles.platinumBadgeText}>
-                    {subscriptionBadgeLabel}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Platinum Card Body Split */}
-              <View style={[styles.platinumBody, isSmallScreen && styles.platinumBodySmall]}>
-                <View style={styles.platinumPriceSection}>
-                  <Text style={[styles.platinumPrice, { color: textMain }]}>
-                    ${subscription.data.price ? Number(subscription.data.price).toFixed(0) : '20'}
-                  </Text>
-                  <Text style={[styles.platinumPeriod, { color: textMuted }]}>/mes</Text>
-                </View>
-
-                <View style={styles.platinumDetailList}>
-                  <View style={styles.platinumDetailItem}>
-                    <Ionicons name="card-sharp" size={14} color={theme.colors.primary} />
-                    <Text style={[styles.platinumDetailText, { color: textMuted }]}>
-                      Pago: {subscription.data.payment_method === 'transfer' ? 'Transferencia' : subscription.data.payment_method === 'manual' ? 'Manual (Efectivo)' : (subscription.data.payment_method || 'Transferencia')}
+              <LinearGradient
+                colors={theme.isDark ? ['#1E293B', '#0F172A'] : ['#F9FAFB', '#F3F4F6']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.platinumCard, isSmallScreen && styles.platinumCardSmall, { borderColor: cardBorder }]}
+              >
+                {/* Platinum Card Header */}
+                <View style={styles.platinumHeader}>
+                  <View style={styles.platinumPlanContainer}>
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.platinumPlanName, isSmallScreen && styles.platinumPlanNameSmall, { color: textMain }]}
+                    >
+                      <Text style={{ color: subscription.data.plan?.color || theme.colors.orange }}>★ </Text>
+                      {subscription.data.plan?.name || 'Membresía Gym'}
                     </Text>
                   </View>
-                  <View style={styles.platinumDetailItem}>
-                    <Ionicons name="calendar-sharp" size={14} color={theme.colors.primary} />
-                    <Text style={[styles.platinumDetailText, { color: textMuted }]}>
-                      Siguiente cobro: {subscription.data.ends_at ? new Date(subscription.data.ends_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—'}
+                  <View style={[
+                    styles.platinumBadge,
+                    { backgroundColor: subscriptionBadgeColor }
+                  ]}>
+                    <Text style={styles.platinumBadgeText}>
+                      {subscriptionBadgeLabel}
                     </Text>
                   </View>
-                  {hasRejectedSubscription && (
+                </View>
+
+                {/* Platinum Card Body Split */}
+                <View style={[styles.platinumBody, isSmallScreen && styles.platinumBodySmall]}>
+                  <View style={styles.platinumPriceSection}>
+                    <Text style={[styles.platinumPrice, { color: textMain }]}>
+                      ${subscription.data.price ? Number(subscription.data.price).toFixed(0) : '20'}
+                    </Text>
+                    <Text style={[styles.platinumPeriod, { color: textMuted }]}>/mes</Text>
+                  </View>
+
+                  <View style={styles.platinumDetailList}>
                     <View style={styles.platinumDetailItem}>
-                      <Ionicons name="warning" size={14} color="#EF4444" />
-                      <Text style={[styles.platinumDetailText, { color: '#EF4444' }]}>
-                        Motivo: {subscription.data.rejection_reason || 'Comprobante no válido'}
+                      <Ionicons name="card-sharp" size={14} color={theme.colors.primary} />
+                      <Text style={[styles.platinumDetailText, { color: textMuted }]}>
+                        Pago: {subscription.data.payment_method === 'transfer' ? 'Transferencia' : subscription.data.payment_method === 'manual' ? 'Manual (Efectivo)' : (subscription.data.payment_method || 'Transferencia')}
                       </Text>
                     </View>
-                  )}
-                </View>
-              </View>
-
-              {/* Progress and Renewal Info */}
-              {subscription.data.status === 'active' && (
-                <View style={styles.renewalSection}>
-                  <View style={[styles.renewalBarBg, { backgroundColor: theme.isDark ? '#334155' : '#E5E7EB' }]}>
-                    <View style={[styles.renewalBarFill, { width: `${getSubscriptionProgress()}%`, backgroundColor: theme.colors.primary }]} />
+                    <View style={styles.platinumDetailItem}>
+                      <Ionicons name="calendar-sharp" size={14} color={theme.colors.primary} />
+                      <Text style={[styles.platinumDetailText, { color: textMuted }]}>
+                        Siguiente cobro: {subscription.data.ends_at ? new Date(subscription.data.ends_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—'}
+                      </Text>
+                    </View>
+                    {hasRejectedSubscription && (
+                      <View style={styles.platinumDetailItem}>
+                        <Ionicons name="warning" size={14} color="#EF4444" />
+                        <Text style={[styles.platinumDetailText, { color: '#EF4444' }]}>
+                          Motivo: {subscription.data.rejection_reason || 'Comprobante no válido'}
+                        </Text>
+                      </View>
+                    )}
                   </View>
-                  <Text style={[styles.renewalText, { color: getDaysRemaining() <= 7 ? '#F59E0B' : textMuted, fontWeight: '700' }]}>
-                    {getDaysRemaining() === 0
-                      ? '👉 Tu membresía vence hoy'
-                      : getDaysRemaining() === 1
-                      ? '👉 Te queda 1 día de entrenamiento'
-                      : `👉 Te quedan ${getDaysRemaining()} días de entrenamiento`}
-                  </Text>
                 </View>
-              )}
 
-              {/* Renovar mismo plan cuando falta 1 día o menos, o cuando ya venció */}
-              {((subscription.data.status === 'active' && getDaysRemaining() <= 1) || subscription.data.status === 'expired') && (
-                <View style={[styles.platinumActions, { marginTop: 4 }]}>
-                  <TouchableOpacity
-                    style={[styles.platinumButtonSolid, { backgroundColor: theme.colors.orange }]}
-                    onPress={handleStartRenewSamePlan}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.platinumButtonTextSolid}>Renovar mismo plan</Text>
-                  </TouchableOpacity>
-                  {subscription.data.status === 'expired' && (
+                {/* Progress and Renewal Info */}
+                {subscription.data.status === 'active' && (
+                  <View style={styles.renewalSection}>
+                    <View style={[styles.renewalBarBg, { backgroundColor: theme.isDark ? '#334155' : '#E5E7EB' }]}>
+                      <View style={[styles.renewalBarFill, { width: `${getSubscriptionProgress()}%`, backgroundColor: theme.colors.primary }]} />
+                    </View>
+                    <Text style={[styles.renewalText, { color: getDaysRemaining() <= 7 ? '#F59E0B' : textMuted, fontWeight: '700' }]}>
+                      {getDaysRemaining() === 0
+                        ? '👉 Tu membresía vence hoy'
+                        : getDaysRemaining() === 1
+                          ? '👉 Te queda 1 día de entrenamiento'
+                          : `👉 Te quedan ${getDaysRemaining()} días de entrenamiento`}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Renovar mismo plan cuando falta 1 día o menos, o cuando ya venció */}
+                {((subscription.data.status === 'active' && getDaysRemaining() <= 1) || subscription.data.status === 'expired') && (
+                  <View style={[styles.platinumActions, { marginTop: 4 }]}>
+                    <TouchableOpacity
+                      style={[styles.platinumButtonSolid, { backgroundColor: theme.colors.orange }]}
+                      onPress={handleStartRenewSamePlan}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.platinumButtonTextSolid}>Renovar mismo plan</Text>
+                    </TouchableOpacity>
+                    {subscription.data.status === 'expired' && (
+                      <TouchableOpacity
+                        style={[styles.platinumButtonOutlined, { borderColor: theme.colors.orange }]}
+                        onPress={() => navigation.navigate('Suscripción')}
+                      >
+                        <Text style={[styles.platinumButtonTextOutlined, { color: theme.colors.orange }]}>Cambiar plan</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                {/* Rejected subscriptions can go back to plans */}
+                {subscription.data.status === 'rejected' && (
+                  <View style={styles.platinumActions}>
                     <TouchableOpacity
                       style={[styles.platinumButtonOutlined, { borderColor: theme.colors.orange }]}
                       onPress={() => navigation.navigate('Suscripción')}
                     >
                       <Text style={[styles.platinumButtonTextOutlined, { color: theme.colors.orange }]}>Cambiar plan</Text>
                     </TouchableOpacity>
-                  )}
-                </View>
-              )}
-
-              {/* Rejected subscriptions can go back to plans */}
-              {subscription.data.status === 'rejected' && (
-                <View style={styles.platinumActions}>
-                  <TouchableOpacity
-                    style={[styles.platinumButtonOutlined, { borderColor: theme.colors.orange }]}
-                    onPress={() => navigation.navigate('Suscripción')}
-                  >
-                    <Text style={[styles.platinumButtonTextOutlined, { color: theme.colors.orange }]}>Cambiar plan</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.platinumButtonSolid, { backgroundColor: theme.colors.orange }]}
-                    onPress={() => navigation.navigate('Suscripción')}
-                  >
-                    <Text style={styles.platinumButtonTextSolid}>Administrar membresía</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </LinearGradient>
-          </View>
+                    <TouchableOpacity
+                      style={[styles.platinumButtonSolid, { backgroundColor: theme.colors.orange }]}
+                      onPress={() => navigation.navigate('Suscripción')}
+                    >
+                      <Text style={styles.platinumButtonTextSolid}>Administrar membresía</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </LinearGradient>
+            </View>
           </>
         )}
 
@@ -1008,243 +1097,337 @@ export default function ProfileScreen() {
             style={styles.editModalKeyboard}
           >
             <View style={[styles.editModalContent, { backgroundColor: theme.colors.surface }]}>
-            <ScrollView
-              ref={editModalScrollRef}
-              contentContainerStyle={{ paddingBottom: 20 }}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            >
-            <Text style={[styles.editModalTitle, { color: theme.colors.text }]}>
-              Editar Perfil
-            </Text>
-            <View style={styles.editPhotoSection}>
-              <TouchableOpacity onPress={handlePickPhoto} style={styles.avatarWrapper} activeOpacity={0.8}>
-                {profilePhotoUri ? (
-                  <Image key={profilePhotoUri || 'modal-avatar'} source={{ uri: profilePhotoUri }} style={styles.editAvatar} contentFit="cover" transition={300} cachePolicy="memory-disk" />
-                ) : (
-                  <View style={[styles.editAvatarPlaceholder, { borderColor: theme.colors.orange, backgroundColor: theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
-                    <Ionicons name="person" size={32} color={theme.colors.text} />
-                  </View>
-                )}
-                <View style={[styles.editCameraOverlay, { backgroundColor: photoStatus === 'saved' ? '#10B981' : theme.colors.orange, borderColor: theme.colors.surface }]}>
-                  {photoStatus === 'saved' ? (
-                    <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+              <ScrollView
+                ref={editModalScrollRef}
+                contentContainerStyle={{ paddingBottom: 20 }}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+              >
+                <Text style={[styles.editModalTitle, { color: theme.colors.text }]}>
+                  Editar Perfil
+                </Text>
+                <View style={styles.editPhotoSection}>
+                  <TouchableOpacity onPress={handlePickPhoto} style={styles.avatarWrapper} activeOpacity={0.8}>
+                    {profilePhotoUri ? (
+                      <Image key={profilePhotoUri || 'modal-avatar'} source={{ uri: profilePhotoUri }} style={styles.editAvatar} contentFit="cover" transition={300} cachePolicy="memory-disk" />
+                    ) : (
+                      <View style={[styles.editAvatarPlaceholder, { borderColor: theme.colors.orange, backgroundColor: theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
+                        <Ionicons name="person" size={32} color={theme.colors.text} />
+                      </View>
+                    )}
+                    <View style={[styles.editCameraOverlay, { backgroundColor: photoStatus === 'saved' ? '#10B981' : theme.colors.orange, borderColor: theme.colors.surface }]}>
+                      {photoStatus === 'saved' ? (
+                        <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                      ) : (
+                        <Ionicons name="camera" size={14} color="#FFFFFF" />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={handlePickPhoto} activeOpacity={0.7} style={{ marginTop: 12 }}>
+                    <Text style={[styles.changePhotoText, { color: photoStatus === 'saved' ? '#10B981' : theme.colors.orange, marginTop: 0 }]}>
+                      {photoStatus === 'saved' ? '✓ Foto actualizada' : 'Cambiar foto de perfil'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.editField}>
+                  <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Nombre</Text>
+                  {editingField === 'name' ? (
+                    <TextInput
+                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                      value={editName}
+                      onChangeText={setEditName}
+                      placeholder="Tu nombre"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      autoCapitalize="words"
+                      autoFocus
+                    />
                   ) : (
-                    <Ionicons name="camera" size={14} color="#FFFFFF" />
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => setEditingField('name')}
+                      style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                    >
+                      <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{editName || 'Tu nombre'}</Text>
+                      <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
+                    </TouchableOpacity>
                   )}
                 </View>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={handlePickPhoto} activeOpacity={0.7} style={{ marginTop: 12 }}>
-                <Text style={[styles.changePhotoText, { color: photoStatus === 'saved' ? '#10B981' : theme.colors.orange, marginTop: 0 }]}>
-                  {photoStatus === 'saved' ? '✓ Foto actualizada' : 'Cambiar foto de perfil'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.editField}>
-              <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Nombre</Text>
-              {editingField === 'name' ? (
-                <TextInput
-                  style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
-                  value={editName}
-                  onChangeText={setEditName}
-                  placeholder="Tu nombre"
-                  placeholderTextColor={theme.colors.textSecondary}
-                  autoCapitalize="words"
-                  autoFocus
-                />
-              ) : (
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  onPress={() => setEditingField('name')}
-                  style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
-                >
-                  <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{editName || 'Tu nombre'}</Text>
-                  <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
-                </TouchableOpacity>
-              )}
-            </View>
-            {user?.username && (
-              <View style={styles.editField}>
-                <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Nombre de usuario</Text>
-                {editingField === 'username' ? (
-                  <View style={[styles.editInput, { borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', flexDirection: 'row', alignItems: 'center' }]}>
-                    <Text style={{ color: theme.colors.orange, fontSize: 15, marginRight: 2, fontWeight: '600' }}>@</Text>
-                    <TextInput style={{ color: theme.colors.text, fontSize: 15, flex: 1, outlineStyle: 'none' }} value={editUsername} onChangeText={setEditUsername} placeholder="usuario" placeholderTextColor={theme.colors.textSecondary} autoCapitalize="none" autoFocus />
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => setEditingField('username')}
-                    style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
-                  >
-                    <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>@{editUsername || user.username}</Text>
-                    <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-            <View style={styles.editField}>
-              <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Email</Text>
-              <View style={[styles.editInput, { borderColor: theme.colors.border, justifyContent: 'center', backgroundColor: theme.isDark ? '#0F172A' : '#F1F5F9' }]}>
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 15 }}>{user?.email}</Text>
-              </View>
-            </View>
-            <View style={styles.editField}>
-              <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Teléfono</Text>
-              {editingField === 'phone' ? (
-                <TextInput
-                  style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
-                  value={editPhone}
-                  onChangeText={setEditPhone}
-                  placeholder="+593 99 999 9999"
-                  placeholderTextColor={theme.colors.textSecondary}
-                  keyboardType="phone-pad"
-                  autoFocus
-                />
-              ) : (
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  onPress={() => setEditingField('phone')}
-                  style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
-                >
-                  <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{editPhone || '+593 99 999 9999'}</Text>
-                  <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            <TouchableOpacity
-              onPress={() => setPasswordExpanded(prev => !prev)}
-              activeOpacity={0.75}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingVertical: 14,
-                borderTopWidth: 1,
-                borderBottomWidth: passwordExpanded ? 0 : 1,
-                borderColor: theme.colors.border,
-                marginTop: 4
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="lock-closed-outline" size={18} color={theme.colors.primary} />
-                <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700', marginLeft: 9 }}>
-                  Cambiar contraseña
-                </Text>
-              </View>
-              <Ionicons
-                name={passwordExpanded ? 'chevron-up-outline' : 'chevron-down-outline'}
-                size={20}
-                color={theme.colors.textSecondary}
-              />
-            </TouchableOpacity>
-
-            {passwordExpanded && (
-              <View style={{
-                borderBottomWidth: 1,
-                borderColor: theme.colors.border,
-                paddingTop: 12,
-                paddingBottom: 4
-              }}>
-                <>
-                  <Text style={{ color: theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280', fontSize: 13, marginBottom: 12 }}>
-                    Usa al menos 8 caracteres y confirma la nueva contraseña.
-                  </Text>
-                    {[
-                      {
-                        key: 'current',
-                        value: currentPassword,
-                        onChange: setCurrentPassword,
-                        placeholder: 'Contraseña actual',
-                        visible: showCurrentPassword,
-                        onToggle: () => setShowCurrentPassword(v => !v),
-                      },
-                      {
-                        key: 'new',
-                        value: newPassword,
-                        onChange: setNewPassword,
-                        placeholder: 'Nueva contraseña',
-                        visible: showNewPassword,
-                        onToggle: () => setShowNewPassword(v => !v),
-                      },
-                      {
-                        key: 'confirm',
-                        value: passwordConfirmation,
-                        onChange: setPasswordConfirmation,
-                        placeholder: 'Confirmar nueva contraseña',
-                        visible: showConfirmPassword,
-                        onToggle: () => setShowConfirmPassword(v => !v),
-                      },
-                    ].map((field) => (
-                      <View
-                        key={field.key}
-                        style={[
-                          styles.editInputRow,
-                          {
-                            borderColor: theme.colors.border,
-                            backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC',
-                            marginBottom: 10,
-                          },
-                        ]}
-                      >
-                        <TextInput
-                          style={[styles.editInput, { flex: 1, color: theme.colors.text, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}
-                          value={field.value}
-                          onChangeText={field.onChange}
-                          placeholder={field.placeholder}
-                          placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
-                          secureTextEntry={!field.visible}
-                          autoCapitalize="none"
-                          onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
-                        />
-                        <TouchableOpacity
-                          onPress={field.onToggle}
-                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                          accessibilityLabel={field.visible ? 'Ocultar contraseña' : 'Ver contraseña'}
-                          style={{ paddingLeft: 8 }}
-                        >
-                          <Ionicons
-                            name={field.visible ? 'eye-off-outline' : 'eye-outline'}
-                            size={20}
-                            color={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
-                          />
-                        </TouchableOpacity>
+                {user?.username && (
+                  <View style={styles.editField}>
+                    <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Nombre de usuario</Text>
+                    {editingField === 'username' ? (
+                      <View style={[styles.editInput, { borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', flexDirection: 'row', alignItems: 'center' }]}>
+                        <Text style={{ color: theme.colors.orange, fontSize: 15, marginRight: 2, fontWeight: '600' }}>@</Text>
+                        <TextInput style={{ color: theme.colors.text, fontSize: 15, flex: 1, outlineStyle: 'none' }} value={editUsername} onChangeText={setEditUsername} placeholder="usuario" placeholderTextColor={theme.colors.textSecondary} autoCapitalize="none" autoFocus />
                       </View>
-                    ))}
+                    ) : (
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => setEditingField('username')}
+                        style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                      >
+                        <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>@{editUsername || user.username}</Text>
+                        <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+                <View style={styles.editField}>
+                  <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Email</Text>
+                  <View style={[styles.editInput, { borderColor: theme.colors.border, justifyContent: 'center', backgroundColor: theme.isDark ? '#0F172A' : '#F1F5F9' }]}>
+                    <Text style={{ color: theme.colors.textSecondary, fontSize: 15 }}>{user?.email}</Text>
+                  </View>
+                </View>
+                <View style={styles.editField}>
+                  <Text style={[styles.editLabel, { color: theme.colors.textSecondary }]}>Teléfono</Text>
+                  {editingField === 'phone' ? (
+                    <TextInput
+                      style={[styles.editInput, { color: theme.colors.text, borderColor: theme.colors.orange, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
+                      value={editPhone}
+                      onChangeText={setEditPhone}
+                      placeholder="+593 99 999 9999"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="phone-pad"
+                      autoFocus
+                    />
+                  ) : (
                     <TouchableOpacity
-                      style={{
-                        backgroundColor: theme.colors.orange,
-                        alignSelf: 'stretch',
-                        minHeight: 48,
-                        paddingVertical: 14,
-                        borderRadius: 12,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginBottom: 8,
-                      }}
-                      onPress={handleChangePassword}
-                      disabled={passwordSaving}
+                      activeOpacity={0.75}
+                      onPress={() => setEditingField('phone')}
+                      style={[styles.editInput, { borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC' }]}
                     >
-                      {passwordSaving
-                        ? <ActivityIndicator size="small" color="#fff" />
-                        : <Text style={[styles.editModalBtnText, { color: '#FFFFFF' }]}>Actualizar contraseña</Text>}
+                      <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{editPhone || '+593 99 999 9999'}</Text>
+                      <Ionicons name="pencil-outline" size={18} color={theme.colors.orange} />
                     </TouchableOpacity>
-                </>
-              </View>
-            )}
+                  )}
+                </View>
 
-            <View style={styles.editModalBtns}>
-              <TouchableOpacity style={[styles.editModalBtn, { borderColor: theme.colors.border, borderWidth: 1.5 }]} onPress={() => setEditModalVisible(false)}>
-                <Text style={[styles.editModalBtnText, { color: theme.colors.text }]}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.editModalBtn, { backgroundColor: theme.colors.orange }]} onPress={handleSaveProfile} disabled={saving}>
-                {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={[styles.editModalBtnText, { color: '#FFFFFF' }]}>Guardar</Text>}
-              </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setPasswordExpanded(prev => !prev)}
+                  activeOpacity={0.75}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingVertical: 14,
+                    borderTopWidth: 1,
+                    borderBottomWidth: passwordExpanded ? 0 : 1,
+                    borderColor: theme.colors.border,
+                    marginTop: 4
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons name="lock-closed-outline" size={18} color={theme.colors.primary} />
+                    <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700', marginLeft: 9 }}>
+                      Cambiar contraseña
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={passwordExpanded ? 'chevron-up-outline' : 'chevron-down-outline'}
+                    size={20}
+                    color={theme.colors.textSecondary}
+                  />
+                </TouchableOpacity>
+
+                {passwordExpanded && (
+                  <View style={{
+                    borderBottomWidth: 1,
+                    borderColor: theme.colors.border,
+                    paddingTop: 12,
+                    paddingBottom: 4
+                  }}>
+                    <>
+                      <Text style={{ color: theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280', fontSize: 13, marginBottom: 12 }}>
+                        Usa al menos 8 caracteres y confirma la nueva contraseña.
+                      </Text>
+                      {[
+                        {
+                          key: 'current',
+                          value: currentPassword,
+                          onChange: setCurrentPassword,
+                          placeholder: 'Contraseña actual',
+                          visible: showCurrentPassword,
+                          onToggle: () => setShowCurrentPassword(v => !v),
+                        },
+                        {
+                          key: 'new',
+                          value: newPassword,
+                          onChange: setNewPassword,
+                          placeholder: 'Nueva contraseña',
+                          visible: showNewPassword,
+                          onToggle: () => setShowNewPassword(v => !v),
+                        },
+                        {
+                          key: 'confirm',
+                          value: passwordConfirmation,
+                          onChange: setPasswordConfirmation,
+                          placeholder: 'Confirmar nueva contraseña',
+                          visible: showConfirmPassword,
+                          onToggle: () => setShowConfirmPassword(v => !v),
+                        },
+                      ].map((field) => (
+                        <View
+                          key={field.key}
+                          style={[
+                            styles.editInputRow,
+                            {
+                              borderColor: theme.colors.border,
+                              backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC',
+                              marginBottom: 10,
+                            },
+                          ]}
+                        >
+                          <TextInput
+                            style={[styles.editInput, { flex: 1, color: theme.colors.text, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}
+                            value={field.value}
+                            onChangeText={field.onChange}
+                            placeholder={field.placeholder}
+                            placeholderTextColor={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
+                            secureTextEntry={!field.visible}
+                            autoCapitalize="none"
+                            onFocus={() => setTimeout(() => editModalScrollRef.current?.scrollToEnd({ animated: true }), 180)}
+                          />
+                          <TouchableOpacity
+                            onPress={field.onToggle}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            accessibilityLabel={field.visible ? 'Ocultar contraseña' : 'Ver contraseña'}
+                            style={{ paddingLeft: 8 }}
+                          >
+                            <Ionicons
+                              name={field.visible ? 'eye-off-outline' : 'eye-outline'}
+                              size={20}
+                              color={theme.colors.textSecondary || theme.colors.secondaryText || '#6B7280'}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                      <TouchableOpacity
+                        style={{
+                          backgroundColor: theme.colors.orange,
+                          alignSelf: 'stretch',
+                          minHeight: 48,
+                          paddingVertical: 14,
+                          borderRadius: 12,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginBottom: 8,
+                        }}
+                        onPress={handleChangePassword}
+                        disabled={passwordSaving}
+                      >
+                        {passwordSaving
+                          ? <ActivityIndicator size="small" color="#fff" />
+                          : <Text style={[styles.editModalBtnText, { color: '#FFFFFF' }]}>Actualizar contraseña</Text>}
+                      </TouchableOpacity>
+                    </>
+                  </View>
+                )}
+
+                <View style={styles.editModalBtns}>
+                  <TouchableOpacity style={[styles.editModalBtn, { borderColor: theme.colors.border, borderWidth: 1.5 }]} onPress={() => setEditModalVisible(false)}>
+                    <Text style={[styles.editModalBtnText, { color: theme.colors.text }]}>Cancelar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.editModalBtn, { backgroundColor: theme.colors.orange }]} onPress={handleSaveProfile} disabled={saving}>
+                    {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={[styles.editModalBtnText, { color: '#FFFFFF' }]}>Guardar</Text>}
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
             </View>
-            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
+      {/* Modal confirmar eliminación permanente de cuenta */}
+      <Modal
+        visible={deleteAccountModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !deletingAccount && setDeleteAccountModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={{ width: '100%', maxWidth: 420 }}
+          >
+            <View style={{ backgroundColor: cardBg, borderColor: cardBorder, borderWidth: 1, borderRadius: 20, padding: 24 }}>
+              <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(239,68,68,0.14)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+                  <Ionicons name="warning-outline" size={28} color="#EF4444" />
+                </View>
+                <Text style={[styles.editModalTitle, { color: textMain, marginBottom: 8, textAlign: 'center' }]}>
+                  Eliminar Cuenta Permanentemente
+                </Text>
+                <Text style={{ color: textMuted, fontSize: 13.5, textAlign: 'center', lineHeight: 20 }}>
+                  Se eliminarán tus datos personales (nombre, correo, teléfono, foto y acceso) de forma irreversible. Si tienes una membresía activa perderás el acceso.
+                </Text>
+              </View>
+
+              <Text style={[styles.editLabel, { color: textMain }]}>
+                Escribe <Text style={{ color: '#EF4444', fontWeight: '800' }}>ELIMINAR</Text> para confirmar:
+              </Text>
+              <TextInput
+                style={[styles.editInput, { color: textMain, borderColor: deleteAccountError ? '#EF4444' : cardBorder, backgroundColor: theme.isDark ? '#1E293B' : '#F8FAFC', marginBottom: 10 }]}
+                value={deleteConfirmationText}
+                onChangeText={(text) => {
+                  setDeleteConfirmationText(text);
+                  if (deleteAccountError) setDeleteAccountError('');
+                }}
+                placeholder="ELIMINAR"
+                placeholderTextColor={textMuted}
+                autoCapitalize="characters"
+                editable={!deletingAccount}
+              />
+
+              {deleteAccountError ? (
+                <Text style={{ color: '#EF4444', fontSize: 12.5, fontWeight: '600', marginBottom: 10 }}>
+                  {deleteAccountError}
+                </Text>
+              ) : null}
+
+              <View style={styles.editModalBtns}>
+                <TouchableOpacity
+                  style={[styles.editModalBtn, { borderColor: cardBorder, borderWidth: 1.5 }]}
+                  onPress={() => setDeleteAccountModalVisible(false)}
+                  disabled={deletingAccount}
+                >
+                  <Text style={[styles.editModalBtnText, { color: textMain }]}>Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.editModalBtn,
+                    { backgroundColor: '#DC2626', opacity: deleteConfirmationText.trim().toUpperCase() === 'ELIMINAR' && !deletingAccount ? 1 : 0.5 },
+                  ]}
+                  disabled={deletingAccount}
+                  onPress={async () => {
+                    if (deleteConfirmationText.trim().toUpperCase() !== 'ELIMINAR') {
+                      setDeleteAccountError('Debes escribir ELIMINAR exactamente para confirmar.');
+                      return;
+                    }
+                    setDeletingAccount(true);
+                    setDeleteAccountError('');
+                    try {
+                      const res = await ProfileAPI.deleteAccount('ELIMINAR');
+                      if (res.success) {
+                        setDeleteAccountModalVisible(false);
+                        await logout();
+                        Alert.alert('Cuenta eliminada', 'Tus datos personales fueron eliminados permanentemente.');
+                      } else {
+                        setDeleteAccountError(res.error || 'No se pudo eliminar la cuenta.');
+                      }
+                    } finally {
+                      setDeletingAccount(false);
+                    }
+                  }}
+                >
+                  {deletingAccount ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={[styles.editModalBtnText, { color: '#FFFFFF' }]}>Eliminar</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
           </KeyboardAvoidingView>
         </View>

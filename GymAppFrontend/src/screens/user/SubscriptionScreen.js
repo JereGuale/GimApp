@@ -65,39 +65,46 @@ export default function SubscriptionScreen() {
 
   useEffect(() => {
     fetchPlans();
+    setExistingSub(null);
     if (user && token) {
       fetchExistingSubscription();
     } else {
       setLoadingSub(false);
     }
-  }, [user, token]);
+  }, [user?.id, token]);
 
   const fetchExistingSubscription = async () => {
-    // 1. Hidratación instantánea desde caché (0ms)
+    const cacheKey = user?.id ? `my_subscription_${user.id}` : null;
+    // 1. Hidratación instantánea desde caché por usuario (0ms)
     try {
-      const cached = await PersistentCache.get('my_subscription');
-      if (cached) {
+      const cached = cacheKey ? await PersistentCache.get(cacheKey) : null;
+      if (cached?.id && ['active', 'pending'].includes(cached.status)) {
         setExistingSub(cached);
         if (cached.status === 'active') setShowPlans(false);
         setLoadingSub(false);
-      } else if (!existingSub) {
+      } else if (cached?.none) {
+        setExistingSub(null);
+        setLoadingSub(false);
+      } else {
+        setExistingSub(null);
         setLoadingSub(true);
       }
     } catch (e) {
-      if (!existingSub) setLoadingSub(true);
+      setExistingSub(null);
+      setLoadingSub(true);
     }
 
     // 2. Sincronización en segundo plano
     const result = await SubscriptionAPI.getMySubscription();
     if (result.success && result.data && ['active', 'pending'].includes(result.data.status)) {
       setExistingSub(result.data);
-      PersistentCache.set('my_subscription', result.data);
+      if (cacheKey) PersistentCache.set(cacheKey, result.data);
       if (result.data.status === 'active') {
         setShowPlans(false);
       }
     } else {
       setExistingSub(null);
-      PersistentCache.remove('my_subscription');
+      if (cacheKey) PersistentCache.set(cacheKey, { none: true });
       setShowPlans(false);
     }
     setLoadingSub(false);
@@ -280,7 +287,7 @@ export default function SubscriptionScreen() {
       if (uploadResult.success) {
         if (uploadResult.data) {
           setExistingSub(uploadResult.data);
-          PersistentCache.set('my_subscription', uploadResult.data);
+          if (user?.id) PersistentCache.set(`my_subscription_${user.id}`, uploadResult.data);
         }
         setReceiptModalVisible(false);
         setSelectedPlan(null);
@@ -300,7 +307,7 @@ export default function SubscriptionScreen() {
 
   // Renderizar banner de suscripción existente
   const renderExistingSubscriptionBanner = () => {
-    if (!existingSub) return null;
+    if (!existingSub || !existingSub.id || !['active', 'pending'].includes(existingSub.status)) return null;
 
     const isActive = existingSub.status === 'active';
     const isPending = existingSub.status === 'pending';

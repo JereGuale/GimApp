@@ -362,7 +362,7 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
   return (
     <>
     <Modal
-      visible={visible}
+      visible={visible && !registrationVerificationStep}
       animationType="slide"
       transparent={true}
       onRequestClose={handleClose}
@@ -670,21 +670,23 @@ export default function AuthModal({ visible, onClose, onSuccess }) {
               <Text style={[styles.verificationSubtitle, { color: theme.colors.textSecondary }]}>
                 Te enviamos un código de 6 dígitos a {email.trim()}
               </Text>
-              <InputField
-                label="Código de verificación"
-                icon="shield-checkmark-outline"
-                placeholder="000000"
-                keyboardType="number-pad"
-                maxLength={6}
-                value={registrationCode}
-                onChangeText={text => setRegistrationCode(text.replace(/\D/g, ''))}
-                isDark={isDark}
-              />
+              <View style={{ width: '100%' }}>
+                <InputField
+                  label="Código de verificación"
+                  icon="shield-checkmark-outline"
+                  placeholder="000000"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  value={registrationCode}
+                  onChangeText={text => setRegistrationCode(text.replace(/\D/g, ''))}
+                  isDark={isDark}
+                />
+              </View>
               {errorMsg ? (
                 <Text style={styles.verificationError}>{errorMsg}</Text>
               ) : null}
               <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: theme.colors.orange }, loading && { opacity: 0.6 }]}
+                style={[styles.submitBtn, { width: '100%', backgroundColor: theme.colors.orange }, loading && { opacity: 0.6 }]}
                 onPress={handleRegisterSubmit}
                 disabled={loading}
               >
@@ -740,7 +742,8 @@ const styles = StyleSheet.create({
   verificationScroll: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingVertical: 8,
+    alignItems: 'center',
+    paddingVertical: 16,
   },
   modalCard: {
     flex: 1,
@@ -759,7 +762,6 @@ const styles = StyleSheet.create({
   verificationCard: {
     width: '100%',
     maxWidth: 400,
-    maxHeight: '100%',
     borderRadius: 18,
     borderWidth: 1,
     padding: 24,
