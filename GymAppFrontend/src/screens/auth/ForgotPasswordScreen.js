@@ -130,11 +130,19 @@ export default function ForgotPasswordScreen({ navigation }) {
         setLoading(false);
 
         if (result.success) {
-            Alert.alert(
-                '¡Contraseña Actualizada!',
-                'Tu contraseña ha sido cambiada exitosamente. Ya puedes iniciar sesión.',
-                [{ text: 'Ir a Iniciar Sesión', onPress: () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('UserTabs')) }]
-            );
+            const goToLogin = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('UserTabs'));
+            if (Platform.OS === 'web') {
+                if (typeof window !== 'undefined' && window.alert) {
+                    window.alert('¡Contraseña Actualizada! Tu contraseña ha sido cambiada exitosamente. Ya puedes iniciar sesión.');
+                }
+                goToLogin();
+            } else {
+                Alert.alert(
+                    '¡Contraseña Actualizada!',
+                    'Tu contraseña ha sido cambiada exitosamente. Ya puedes iniciar sesión.',
+                    [{ text: 'Ir a Iniciar Sesión', onPress: goToLogin }]
+                );
+            }
         } else {
             Alert.alert('Error', result.error);
         }

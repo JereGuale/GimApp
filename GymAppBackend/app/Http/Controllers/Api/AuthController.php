@@ -88,6 +88,10 @@ class AuthController extends Controller
         ])), now()->addMinutes(15));
 
         $bodyText = "Tu código para crear tu cuenta en GIGAFIT GYM es: {$code}\n\nEste código vence en 15 minutos. Si no solicitaste esta cuenta, ignora este correo.";
+        $htmlContent = view('emails.verify-registration', [
+            'code' => $code,
+            'name' => $validated['name'],
+        ])->render();
 
         try {
             if ($brevo->isConfigured()) {
@@ -95,12 +99,12 @@ class AuthController extends Controller
                     $validated['email'],
                     'Verifica tu correo - GIGAFIT GYM',
                     $bodyText,
-                    null,
+                    $htmlContent,
                     $validated['name']
                 );
             } else {
-                Mail::raw(
-                    $bodyText,
+                Mail::html(
+                    $htmlContent,
                     function ($message) use ($validated) {
                         $message->to($validated['email'])
                             ->subject('Verifica tu correo - GIGAFIT GYM');

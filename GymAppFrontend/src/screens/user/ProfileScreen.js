@@ -473,7 +473,11 @@ export default function ProfileScreen() {
         <Text style={[styles.drawerTitle, { color: theme.colors.text }]}>Menú</Text>
         <TouchableOpacity onPress={closeDrawer}><Ionicons name="close" size={28} color={theme.colors.text} /></TouchableOpacity>
       </View>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={{ flex: 1, minHeight: 0 }}
+        contentContainerStyle={{ paddingBottom: 110 }}
+        showsVerticalScrollIndicator={false}
+      >
         <Text style={[styles.drawerSection, { color: theme.colors.textSecondary }]}>MI CUENTA</Text>
         <DrawerItem icon="person-outline" label="Editar Perfil" lineColor={menuLineColor} onPress={() => {
           closeDrawer();
@@ -1515,7 +1519,7 @@ const styles = StyleSheet.create({
 
   drawerOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 40 },
   drawerContainer: { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 50, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
-  drawer: { flex: 1, paddingTop: 60, paddingHorizontal: 20, paddingBottom: 40 },
+  drawer: { flex: 1, minHeight: 0, paddingTop: 60, paddingHorizontal: 20, paddingBottom: 16 },
   drawerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 },
   drawerTitle: { fontSize: 24, fontWeight: '800' },
   drawerSection: { fontSize: 12, fontWeight: '700', letterSpacing: 1, marginBottom: 12 },
