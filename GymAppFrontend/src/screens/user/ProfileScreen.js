@@ -135,6 +135,13 @@ export default function ProfileScreen() {
   }, [route.params?.editProfile]);
 
   React.useEffect(() => {
+    if (route.params?.openAuth) {
+      setAuthModalVisible(true);
+      navigation.setParams({ openAuth: undefined });
+    }
+  }, [route.params?.openAuth]);
+
+  React.useEffect(() => {
     setSubscription({ data: null, loading: true });
     setRejectedOrders([]);
     setRecentOrders([]);

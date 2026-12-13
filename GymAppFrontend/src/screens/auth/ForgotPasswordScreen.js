@@ -133,11 +133,7 @@ export default function ForgotPasswordScreen({ navigation }) {
         if (result.success) {
             setResetSuccessToast(true);
             setTimeout(() => {
-                if (navigation.canGoBack()) {
-                    navigation.goBack();
-                } else {
-                    navigation.navigate('UserTabs');
-                }
+                navigation.navigate('UserTabs', { screen: 'Perfil', params: { openAuth: true } });
             }, 1500);
         } else {
             Alert.alert('Error', result.error);
